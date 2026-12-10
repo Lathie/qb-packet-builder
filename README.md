@@ -1,5 +1,7 @@
 # Packet Builder
 
+![The packet editor: question list on the left, a tossup with numbered clues in the middle, and the print preview on the right](docs/images/editor.png)
+
 A private web app for writing quiz bowl packets with friends. Whitelisted writers sign in, build packets of tossups, bonuses and notes, and export a PDF formatted like a standard packet (see `All-Star Game.pdf`).
 
 - Clues carry a difficulty number: **0 is hardest**, and the export prints them in ascending order. Drag clues or renumber them to reorder.
