@@ -11,6 +11,9 @@ import { ItemFrame } from './ItemFrame';
 import { Attribution } from './TossupEditor';
 import { deleteItem } from './deleteItem';
 import { useItemSession } from './useItemSession';
+import { CommentBubble } from '@/components/comments/CommentBubble';
+import type { CommentHooks } from '@/components/comments/commentHooks';
+import { sameAnchor } from '@/lib/comments/model';
 
 type Props = {
   item: BonusItem;
@@ -18,9 +21,12 @@ type Props = {
   otherHolderName: string | null;
   onDraft(id: string, content: BonusContent): void;
   onDeleted(): void;
+  comments?: CommentHooks;
 };
 
-export function BonusEditor({ item, number, otherHolderName, onDraft, onDeleted }: Props) {
+const LEADIN = { kind: 'leadin' as const, id: null };
+
+export function BonusEditor({ item, number, otherHolderName, onDraft, onDeleted, comments }: Props) {
   const s = useItemSession<BonusContent>(item);
   const b = s.draft;
   const ro = !s.editable;
@@ -59,8 +65,11 @@ export function BonusEditor({ item, number, otherHolderName, onDraft, onDeleted 
           <span className="field-label">Moderator note (optional, printed in italics)</span>
           <RichTextField label="Moderator note" value={b.moderatorNote} onChange={(v) => patch({ moderatorNote: v })} readOnly={ro} onActivate={s.activate} />
         </div>
-        <div>
-          <span className="field-label">Lead-in</span>
+        <div className={`group rounded-md ${sameAnchor(comments?.highlight ?? null, LEADIN) ? 'bg-signal-soft ring-2 ring-signal ring-offset-4 ring-offset-desk' : ''}`}>
+          <div className="flex items-end justify-between gap-2">
+            <span className="field-label">Lead-in</span>
+            {comments && <CommentBubble count={comments.openByAnchor(LEADIN)} label="Lead-in" onClick={() => comments.onComment(LEADIN)} />}
+          </div>
           <RichTextField label="Lead-in" value={b.leadin} onChange={(v) => patch({ leadin: v })} readOnly={ro} onActivate={s.activate}
             placeholder="Lead-in text. For 10 points each:" />
         </div>
@@ -69,7 +78,7 @@ export function BonusEditor({ item, number, otherHolderName, onDraft, onDeleted 
           <SortableContext items={b.parts.map((p) => p.id)} strategy={verticalListSortingStrategy}>
             <ol className="grid gap-4" aria-label="Bonus parts">
               {b.parts.map((part, i) => (
-                <PartRow key={part.id} part={part} index={i} readOnly={ro} onActivate={s.activate}
+                <PartRow key={part.id} part={part} index={i} readOnly={ro} onActivate={s.activate} comments={comments}
                   onChange={(p) => patchPart(part.id, p)}
                   onDelete={() => s.change((c) => ({ ...c, parts: c.parts.filter((x) => x.id !== part.id) }))} />
               ))}
@@ -87,14 +96,16 @@ export function BonusEditor({ item, number, otherHolderName, onDraft, onDeleted 
   );
 }
 
-function PartRow({ part, index, readOnly, onActivate, onChange, onDelete }: {
-  part: BonusPart; index: number; readOnly: boolean; onActivate(): Promise<boolean>;
+function PartRow({ part, index, readOnly, onActivate, onChange, onDelete, comments }: {
+  part: BonusPart; index: number; readOnly: boolean; onActivate(): Promise<boolean>; comments?: CommentHooks;
   onChange(p: Partial<BonusPart>): void; onDelete(): void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: part.id, disabled: readOnly });
+  const anchor = { kind: 'part' as const, id: part.id };
+  const lit = sameAnchor(comments?.highlight ?? null, anchor);
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`rounded-lg border border-rule bg-panel p-3 ${isDragging ? 'relative z-10 shadow-lg' : ''}`}>
+      className={`group rounded-lg border p-3 ${lit ? 'bg-signal-soft border-signal' : 'bg-panel border-rule'} ${isDragging ? 'relative z-10 shadow-lg' : ''}`}>
       <div className="flex items-center gap-2 mb-2">
         <button type="button" {...attributes} {...listeners} disabled={readOnly} aria-label={`Drag part ${index + 1} to reorder`} title="Drag to reorder"
           className="h-7 w-5 cursor-grab text-ink-faint hover:text-ink disabled:cursor-default disabled:opacity-40 select-none">⋮⋮</button>
@@ -113,6 +124,7 @@ function PartRow({ part, index, readOnly, onActivate, onChange, onDelete }: {
           </select>
         </label>
         <button type="button" className="btn btn-quiet btn-danger ml-auto text-[13px]" disabled={readOnly} onClick={onDelete}>Remove part</button>
+        {comments && <CommentBubble count={comments.openByAnchor(anchor)} label={`Part ${index + 1}`} onClick={() => comments.onComment(anchor)} />}
       </div>
       <div className="grid gap-2">
         <RichTextField label={`Part ${index + 1} text`} value={part.text} onChange={(v) => onChange({ text: v })} readOnly={readOnly} onActivate={onActivate} />

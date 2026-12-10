@@ -7,15 +7,19 @@ import type { Clue } from '@/lib/model/types';
 import { newClue } from '@/lib/model/factories';
 import { renumberInOrder, sortClues } from '@/lib/render/clues';
 import { RichTextField } from '@/components/RichTextField';
+import { CommentBubble } from '@/components/comments/CommentBubble';
+import type { CommentHooks } from '@/components/comments/commentHooks';
+import { sameAnchor } from '@/lib/comments/model';
 
 type Props = {
   clues: Clue[];
   onChange(clues: Clue[]): void;
   readOnly: boolean;
   onActivate(): Promise<boolean>;
+  comments?: CommentHooks;
 };
 
-export function ClueList({ clues, onChange, readOnly, onActivate }: Props) {
+export function ClueList({ clues, onChange, readOnly, onActivate, comments }: Props) {
   const sorted = sortClues(clues);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -38,7 +42,7 @@ export function ClueList({ clues, onChange, readOnly, onActivate }: Props) {
         <SortableContext items={sorted.map((c) => c.id)} strategy={verticalListSortingStrategy}>
           <ol className="grid gap-1.5" aria-label="Clues, hardest first">
             {sorted.map((c, i) => (
-              <ClueRow key={c.id} clue={c} index={i} readOnly={readOnly} onActivate={onActivate} canDelete={clues.length > 1}
+              <ClueRow key={c.id} clue={c} index={i} readOnly={readOnly} onActivate={onActivate} canDelete={clues.length > 1} comments={comments}
                 onText={(text) => update(c.id, { text })}
                 onDifficulty={(difficulty) => update(c.id, { difficulty })}
                 onDelete={() => onChange(clues.filter((x) => x.id !== c.id))} />
@@ -52,14 +56,16 @@ export function ClueList({ clues, onChange, readOnly, onActivate }: Props) {
   );
 }
 
-function ClueRow({ clue, index, readOnly, onActivate, canDelete, onText, onDifficulty, onDelete }: {
-  clue: Clue; index: number; readOnly: boolean; onActivate(): Promise<boolean>; canDelete: boolean;
+function ClueRow({ clue, index, readOnly, onActivate, canDelete, onText, onDifficulty, onDelete, comments }: {
+  clue: Clue; index: number; readOnly: boolean; onActivate(): Promise<boolean>; canDelete: boolean; comments?: CommentHooks;
   onText(t: Clue['text']): void; onDifficulty(d: number): void; onDelete(): void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: clue.id, disabled: readOnly });
+  const anchor = { kind: 'clue' as const, id: clue.id };
+  const lit = sameAnchor(comments?.highlight ?? null, anchor);
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-start gap-1.5 ${isDragging ? 'relative z-10 shadow-lg rounded-md bg-paper' : ''}`}>
+      className={`group flex items-start gap-1.5 rounded-md ${lit ? 'bg-signal-soft ring-2 ring-signal ring-offset-2 ring-offset-desk' : ''} ${isDragging ? 'relative z-10 shadow-lg bg-paper' : ''}`}>
       <button type="button" {...attributes} {...listeners} disabled={readOnly}
         aria-label={`Drag clue ${index + 1} to reorder`} title="Drag to reorder"
         className="mt-1 h-7 w-5 shrink-0 cursor-grab text-ink-faint hover:text-ink disabled:cursor-default disabled:opacity-40 select-none">⋮⋮</button>
@@ -69,6 +75,9 @@ function ClueRow({ clue, index, readOnly, onActivate, canDelete, onText, onDiffi
       {canDelete && (
         <button type="button" onClick={onDelete} disabled={readOnly} aria-label={`Delete clue ${index + 1}`} title="Delete clue"
           className="mt-1 h-7 w-6 shrink-0 text-ink-faint hover:text-buzz disabled:opacity-40">×</button>
+      )}
+      {comments && (
+        <span className="mt-1.5"><CommentBubble count={comments.openByAnchor(anchor)} label={`Clue ${index + 1}`} onClick={() => comments.onComment(anchor)} /></span>
       )}
     </li>
   );

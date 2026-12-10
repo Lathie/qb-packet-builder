@@ -38,10 +38,12 @@ export type ItemListProps = {
   onDragStart(): Promise<boolean>;
   onMove(activeId: string, overId: string | null): void;
   onDragCancel(): void;
+  /** itemId → open comment threads. */
+  openComments?: Map<string, number>;
 };
 
 export function ItemList(props: ItemListProps) {
-  const { packet, items, locks, profiles, meId, now, selectedId, onSelect, onAdd, onExport, onDragStart, onMove, onDragCancel } = props;
+  const { packet, items, locks, profiles, meId, now, selectedId, onSelect, onAdd, onExport, onDragStart, onMove, onDragCancel, openComments } = props;
   const nums = itemNumbers(items);
   const ordered = orderedItems(items);
   const nameOf = (userId: string) => profiles.get(userId)?.displayName ?? 'Someone';
@@ -79,7 +81,7 @@ export function ItemList(props: ItemListProps) {
             {list.map((item) => (
               <SortableRow key={item.id} item={item} disabled={!!rearranger} disabledReason={rearranger ? `${rearranger} is rearranging this packet` : undefined}
                 label={itemLabel(item, nums.get(item.id) ?? 0)} selected={selectedId === item.id}
-                badge={holderBadge(itemKey(item.id))} onSelect={() => onSelect(item.id)} />
+                badge={holderBadge(itemKey(item.id))} comments={openComments?.get(item.id) ?? 0} onSelect={() => onSelect(item.id)} />
             ))}
           </ul>
         </SortableContext>
@@ -142,8 +144,8 @@ function SectionDrop({ section, title, empty, children }: { section: Section; ti
   );
 }
 
-function SortableRow({ item, label, selected, badge, onSelect, disabled, disabledReason }: {
-  item: PacketItem; label: string; selected: boolean; badge: React.ReactNode; onSelect(): void; disabled: boolean; disabledReason?: string;
+function SortableRow({ item, label, selected, badge, comments, onSelect, disabled, disabledReason }: {
+  item: PacketItem; label: string; selected: boolean; badge: React.ReactNode; comments: number; onSelect(): void; disabled: boolean; disabledReason?: string;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled });
   return (
@@ -160,7 +162,14 @@ function SortableRow({ item, label, selected, badge, onSelect, disabled, disable
         } ${badge ? 'text-ink-soft' : ''} ${item.kind === 'note' ? 'italic text-ink-soft' : ''}`}
       >
         <span className="truncate qb-text text-[15px]">{label}</span>
-        {badge}
+        <span className="flex items-center gap-1.5 shrink-0">
+          {comments > 0 && (
+            <span className="rounded-full bg-signal text-white text-[11px] font-bold px-1.5 not-italic" title={`${comments} open comment${comments === 1 ? '' : 's'}`}>
+              {comments}<span className="sr-only"> open comments</span>
+            </span>
+          )}
+          {badge}
+        </span>
       </button>
     </li>
   );

@@ -8,6 +8,8 @@ type Props = {
   readOnly: boolean;
   onActivate(): Promise<boolean>;
   idPrefix: string;
+  /** Shown at the right of the "Answer" label (comment bubble). */
+  labelAside?: React.ReactNode;
 };
 
 const ROWS: { key: keyof Fields; label: string; placeholder: string }[] = [
@@ -16,11 +18,14 @@ const ROWS: { key: keyof Fields; label: string; placeholder: string }[] = [
   { key: 'reject', label: 'Reject', placeholder: 'answers to reject' },
 ];
 
-export function AnswerFields({ value, onChange, readOnly, onActivate, idPrefix }: Props) {
+export function AnswerFields({ value, onChange, readOnly, onActivate, idPrefix, labelAside }: Props) {
   return (
     <div className="grid gap-2">
       <div>
-        <span className="field-label" id={`${idPrefix}-answer`}>Answer</span>
+        <div className="flex items-end justify-between gap-2">
+          <span className="field-label" id={`${idPrefix}-answer`}>Answer</span>
+          {labelAside}
+        </div>
         <RichTextField label="Answer" value={value.answer} onChange={(v) => onChange({ answer: v })} readOnly={readOnly} onActivate={onActivate}
           placeholder="Mark the required part with Req" />
       </div>

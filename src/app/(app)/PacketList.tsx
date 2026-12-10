@@ -8,19 +8,20 @@ import { relativeTime } from '@/lib/time';
 import { Modal } from '@/components/AccountMenu';
 
 type Row = {
-  id: string; name: string; tossups: number; bonuses: number;
+  id: string; name: string; tossups: number; bonuses: number; openComments: number;
   lastEditedAt: string; lastEditedBy: string | null;
 };
 
 type Raw = {
   id: string; name: string; updated_at: string; updated_by: string | null;
   packet_items: { kind: string; updated_at: string; updated_by: string | null }[];
+  comments: { parent_id: string | null; resolved_at: string | null }[];
 };
 
 async function load(): Promise<Row[]> {
   const sb = supabaseBrowser();
   const [{ data, error }, { data: profiles }] = await Promise.all([
-    sb.from('packets').select('id, name, updated_at, updated_by, packet_items(kind, updated_at, updated_by)'),
+    sb.from('packets').select('id, name, updated_at, updated_by, packet_items(kind, updated_at, updated_by), comments(parent_id, resolved_at)'),
     sb.from('profiles').select('id, display_name'),
   ]);
   if (error) throw new Error(error.message);
@@ -32,6 +33,7 @@ async function load(): Promise<Row[]> {
       id: p.id, name: p.name,
       tossups: p.packet_items.filter((i) => i.kind === 'tossup').length,
       bonuses: p.packet_items.filter((i) => i.kind === 'bonus').length,
+      openComments: p.comments.filter((c) => !c.parent_id && !c.resolved_at).length,
       lastEditedAt: latest.updated_at,
       lastEditedBy: latest.updated_by ? names.get(latest.updated_by) ?? null : null,
     };
@@ -96,7 +98,9 @@ export function PacketList() {
               ) : (
                 <Link href={`/packets/${r.id}`} className="qb-text text-[18px] font-bold flex-1 min-w-[240px] hover:underline">{r.name}</Link>
               )}
-              <span className="text-sm text-ink-soft tabular-nums">{r.tossups} tossups, {r.bonuses} bonuses</span>
+              <span className="text-sm text-ink-soft tabular-nums">
+                {r.tossups} tossups, {r.bonuses} bonuses{r.openComments > 0 && <span className="text-signal font-bold">, {r.openComments} open comment{r.openComments === 1 ? '' : 's'}</span>}
+              </span>
               <span className="text-sm text-ink-faint w-56">Edited {relativeTime(r.lastEditedAt)}{r.lastEditedBy ? ` by ${r.lastEditedBy}` : ''}</span>
               <span className="flex gap-1">
                 <button className="btn btn-quiet" onClick={() => setRenaming(r.id)}>Rename</button>

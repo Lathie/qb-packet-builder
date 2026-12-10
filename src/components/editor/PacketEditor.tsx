@@ -20,7 +20,8 @@ import { HeaderEditor } from './HeaderEditor';
 import { ExportDialog } from './ExportDialog';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { useComments } from '@/lib/comments/useComments';
-import { openCounts, type Anchor } from '@/lib/comments/model';
+import { openCounts, sameAnchor, type Anchor } from '@/lib/comments/model';
+import type { CommentHooks } from '@/components/comments/commentHooks';
 
 export type MeLite = { id: string; displayName: string };
 
@@ -89,6 +90,11 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
 
   const selected = data.items.find((i) => i.id === selectedId) ?? null;
   const counts = openCounts(comments);
+  const commentHooks: CommentHooks = {
+    openByAnchor: (a) => comments.filter((c) => c.itemId === selectedId && !c.parentId && !c.resolvedAt && sameAnchor(c.anchor, a)).length,
+    onComment,
+    highlight,
+  };
   // Preview the selected item from its local draft, so it updates as you type.
   const live = selected && draft?.id === selected.id ? ({ ...selected, content: draft.content } as PacketItem) : selected;
   const liveItems = live ? data.items.map((i) => (i.id === live.id ? live : i)) : data.items;
@@ -102,8 +108,8 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   function editorFor(item: PacketItem) {
     const common = { number: nums.get(item.id) ?? 0, otherHolderName: otherHolder(itemKey(item.id)), onDeleted: () => setSelectedId(null) };
     switch (item.kind) {
-      case 'tossup': return <TossupEditor key={item.id} item={item} {...common} onDraft={onDraft} />;
-      case 'bonus': return <BonusEditor key={item.id} item={item} {...common} onDraft={onDraft} />;
+      case 'tossup': return <TossupEditor key={item.id} item={item} {...common} onDraft={onDraft} comments={commentHooks} />;
+      case 'bonus': return <BonusEditor key={item.id} item={item} {...common} onDraft={onDraft} comments={commentHooks} />;
       case 'note': return <NoteEditor key={item.id} item={item} otherHolderName={common.otherHolderName} onDeleted={common.onDeleted} onDraft={onDraft} />;
     }
   }
@@ -113,7 +119,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
     <div className="flex-1 min-h-0 grid grid-cols-[300px_1fr] xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)]">
       <ItemList
         packet={data.packet} items={data.items} locks={data.locks} profiles={data.profiles}
-        meId={me.id} now={now} selectedId={selectedId} onSelect={select} onAdd={onAdd} onExport={() => setExportOpen(true)}
+        meId={me.id} now={now} selectedId={selectedId} onSelect={select} openComments={counts} onAdd={onAdd} onExport={() => setExportOpen(true)}
         onDragStart={onDragStart} onMove={onMove}
         onDragCancel={() => { if (!keepPacketLock.current) void packetLock.release(); }}
       />

@@ -7,6 +7,9 @@ import { AnswerFields } from './AnswerFields';
 import { ItemFrame } from './ItemFrame';
 import { deleteItem } from './deleteItem';
 import { useItemSession } from './useItemSession';
+import { CommentBubble } from '@/components/comments/CommentBubble';
+import type { CommentHooks } from '@/components/comments/commentHooks';
+import { sameAnchor } from '@/lib/comments/model';
 
 type Props = {
   item: TossupItem;
@@ -14,9 +17,12 @@ type Props = {
   otherHolderName: string | null;
   onDraft(id: string, content: TossupContent): void;
   onDeleted(): void;
+  comments?: CommentHooks;
 };
 
-export function TossupEditor({ item, number, otherHolderName, onDraft, onDeleted }: Props) {
+const ANSWER = { kind: 'answer' as const, id: null };
+
+export function TossupEditor({ item, number, otherHolderName, onDraft, onDeleted, comments }: Props) {
   const s = useItemSession<TossupContent>(item);
   const t = s.draft;
   const ro = !s.editable;
@@ -43,9 +49,12 @@ export function TossupEditor({ item, number, otherHolderName, onDraft, onDeleted
         </div>
         <div>
           <span className="field-label">Clues — 0 is hardest; drag or renumber to reorder. Put (*) where power ends.</span>
-          <ClueList clues={t.clues} onChange={(clues) => patch({ clues })} readOnly={ro} onActivate={s.activate} />
+          <ClueList clues={t.clues} onChange={(clues) => patch({ clues })} readOnly={ro} onActivate={s.activate} comments={comments} />
         </div>
-        <AnswerFields idPrefix={item.id} value={t} onChange={patch} readOnly={ro} onActivate={s.activate} />
+        <div className={`group rounded-md ${sameAnchor(comments?.highlight ?? null, ANSWER) ? 'bg-signal-soft ring-2 ring-signal ring-offset-4 ring-offset-desk' : ''}`}>
+          <AnswerFields idPrefix={item.id} value={t} onChange={patch} readOnly={ro} onActivate={s.activate}
+            labelAside={comments && <CommentBubble count={comments.openByAnchor(ANSWER)} label="Answer" onClick={() => comments.onComment(ANSWER)} />} />
+        </div>
         <Attribution author={t.author} editor={t.editor} readOnly={ro} onActivate={s.activate} onChange={patch} />
       </div>
     </ItemFrame>
