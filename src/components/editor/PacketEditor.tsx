@@ -18,6 +18,9 @@ import { BonusEditor } from './BonusEditor';
 import { NoteEditor } from './NoteEditor';
 import { HeaderEditor } from './HeaderEditor';
 import { ExportDialog } from './ExportDialog';
+import { CommentsPanel } from '@/components/comments/CommentsPanel';
+import { useComments } from '@/lib/comments/useComments';
+import { openCounts, type Anchor } from '@/lib/comments/model';
 
 export type MeLite = { id: string; displayName: string };
 
@@ -28,6 +31,18 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const { comments } = useComments(packetId);
+  // Right pane: which tab (kept while moving between questions), what to highlight, and a pending comment anchor.
+  const [rightTab, setRightTab] = useState<'preview' | 'comments'>('preview');
+  const [highlight, setHighlight] = useState<Anchor | null>(null);
+  const [composeAnchor, setComposeAnchor] = useState<Anchor | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const select = useCallback((id: string | 'header') => { setSelectedId(id); setComposeAnchor(null); setHighlight(null); }, []);
+  const onComment = useCallback((a: Anchor) => {
+    setComposeAnchor(a);
+    setRightTab('comments');
+    if (window.innerWidth < 1280) setCommentsOpen(true);
+  }, []);
   // The selected item's unsaved local content, for the live preview.
   const [draft, setDraft] = useState<{ id: string; content: unknown } | null>(null);
   const onDraft = useCallback((id: string, content: unknown) => setDraft({ id, content }), []);
@@ -73,6 +88,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   }
 
   const selected = data.items.find((i) => i.id === selectedId) ?? null;
+  const counts = openCounts(comments);
   // Preview the selected item from its local draft, so it updates as you type.
   const live = selected && draft?.id === selected.id ? ({ ...selected, content: draft.content } as PacketItem) : selected;
   const liveItems = live ? data.items.map((i) => (i.id === live.id ? live : i)) : data.items;
@@ -97,21 +113,47 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
     <div className="flex-1 min-h-0 grid grid-cols-[300px_1fr] xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)]">
       <ItemList
         packet={data.packet} items={data.items} locks={data.locks} profiles={data.profiles}
-        meId={me.id} now={now} selectedId={selectedId} onSelect={setSelectedId} onAdd={onAdd} onExport={() => setExportOpen(true)}
+        meId={me.id} now={now} selectedId={selectedId} onSelect={select} onAdd={onAdd} onExport={() => setExportOpen(true)}
         onDragStart={onDragStart} onMove={onMove}
         onDragCancel={() => { if (!keepPacketLock.current) void packetLock.release(); }}
       />
       <section aria-label="Editor" className="min-h-0 overflow-y-auto p-5">
-        <div className="xl:hidden flex justify-end mb-2"><button className="btn" onClick={() => setPreviewOpen(true)}>Preview packet</button></div>
+        <div className="xl:hidden flex justify-end gap-2 mb-2">
+          {live && <button className="btn" onClick={() => setCommentsOpen(true)}>Comments{counts.get(live.id) ? ` (${counts.get(live.id)})` : ''}</button>}
+          <button className="btn" onClick={() => setPreviewOpen(true)}>Preview packet</button>
+        </div>
         {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
         {data.error && <p role="alert" className="text-buzz mb-3">{data.error}</p>}
         {selectedId === 'header' ? <HeaderEditor packet={data.packet} otherHolderName={otherHolder(packetKey(packetId))} />
           : selected ? editorFor(selected) : <p className="text-ink-soft">Pick a question on the left, or add one.</p>}
       </section>
-      <aside aria-label="Preview" className="hidden xl:block min-h-0 overflow-y-auto bg-desk p-5 border-l border-rule">
-        <p className="text-sm text-ink-soft mb-2">{live ? 'As it will print' : 'Whole packet, as it will print'}</p>
-        <div className="bg-paper border border-rule rounded-sm px-8 py-7 shadow-[0_1px_2px_rgba(26,34,51,.08)] qb-text text-[15px] leading-[1.35]">{preview}</div>
+      <aside aria-label="Preview and comments" className="hidden xl:block min-h-0 overflow-y-auto bg-desk p-5 border-l border-rule">
+        <div role="tablist" aria-label="Side panel" className="flex gap-1 mb-3">
+          {(['preview', 'comments'] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={rightTab === t} onClick={() => setRightTab(t)}
+              className={`px-3 py-1 rounded-md text-sm ${rightTab === t ? 'bg-paper border border-rule font-bold' : 'text-ink-soft hover:bg-paper'}`}>
+              {t === 'preview' ? 'Preview' : `Comments${live && counts.get(live.id) ? ` (${counts.get(live.id)})` : ''}`}
+            </button>
+          ))}
+        </div>
+        {rightTab === 'preview' ? (
+          <>
+            <p className="text-sm text-ink-soft mb-2">{live ? 'As it will print' : 'Whole packet, as it will print'}</p>
+            <div className="bg-paper border border-rule rounded-sm px-8 py-7 shadow-[0_1px_2px_rgba(26,34,51,.08)] qb-text text-[15px] leading-[1.35]">{preview}</div>
+          </>
+        ) : (
+          <CommentsPanel item={live} comments={comments} profiles={data.profiles} meId={me.id}
+            composeAnchor={composeAnchor} onComposeDone={() => setComposeAnchor(null)} onHighlight={setHighlight} />
+        )}
       </aside>
+      {commentsOpen && (
+        <Modal title="Comments" wide onClose={() => { setCommentsOpen(false); setComposeAnchor(null); }}>
+          <div className="max-h-[70vh] overflow-y-auto">
+            <CommentsPanel item={live} comments={comments} profiles={data.profiles} meId={me.id}
+              composeAnchor={composeAnchor} onComposeDone={() => setComposeAnchor(null)} onHighlight={setHighlight} />
+          </div>
+        </Modal>
+      )}
       {exportOpen && <ExportDialog packet={data.packet} items={liveItems} onClose={() => setExportOpen(false)} onJump={setSelectedId} />}
       {previewOpen && (
         <Modal title="Preview" wide onClose={() => setPreviewOpen(false)}>
