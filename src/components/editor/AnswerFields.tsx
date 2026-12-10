@@ -12,7 +12,7 @@ type Props = {
 
 const ROWS: { key: keyof Fields; label: string; placeholder: string }[] = [
   { key: 'accept', label: 'Accept', placeholder: 'other acceptable answers' },
-  { key: 'prompt', label: 'Prompt on', placeholder: 'partial answers that need more' },
+  { key: 'prompt', label: 'Prompt on', placeholder: 'partial answers' },
   { key: 'reject', label: 'Reject', placeholder: 'answers to reject' },
 ];
 

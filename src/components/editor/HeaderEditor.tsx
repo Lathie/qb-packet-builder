@@ -1,0 +1,77 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabaseBrowser } from '@/lib/supabase/browser';
+import { useAutosave, type SaveResult } from '@/lib/data/useAutosave';
+import { useLock } from '@/lib/locks/useLock';
+import { packetKey } from '@/lib/locks/lockState';
+import type { Packet } from '@/lib/model/types';
+import { LockBadge } from './LockBadge';
+import { SaveStatus } from './ItemFrame';
+
+type Draft = { header: string[]; showBonusDifficulty: boolean };
+
+async function savePacket(id: string, d: Draft): Promise<SaveResult> {
+  const { data, error } = await supabaseBrowser().from('packets')
+    .update({ header: d.header, show_bonus_difficulty: d.showBonusDifficulty }).eq('id', id).select('id');
+  if (error) return 'error';
+  return data?.length ? 'ok' : 'denied';
+}
+
+/** Header lines and packet-wide print settings, under the packet lock. */
+export function HeaderEditor({ packet, otherHolderName }: { packet: Packet; otherHolderName: string | null }) {
+  const fromPacket = useCallback((): Draft => ({ header: packet.header, showBonusDifficulty: packet.showBonusDifficulty }), [packet]);
+  const [draft, setDraft] = useState<Draft>(fromPacket);
+  const draftRef = useRef(draft);
+  const [version, setVersion] = useState(0);
+  const flushRef = useRef<() => Promise<void>>(async () => {});
+  const lock = useLock(packetKey(packet.id), packet.id, { beforeRelease: () => flushRef.current() });
+  const autosave = useAutosave(version, () => savePacket(packet.id, draftRef.current));
+  useEffect(() => { flushRef.current = autosave.flush; }, [autosave.flush]);
+
+  const lost = lock.status === 'lost' || autosave.state === 'lock-lost';
+  const held = lock.status === 'held' && !lost;
+
+  useEffect(() => {
+    if (held || lost) return;
+    const d = fromPacket();
+    draftRef.current = d;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mirror server copy
+    setDraft(d);
+  }, [fromPacket, held, lost]);
+
+  const change = (p: Partial<Draft>) => {
+    if (!held) return;
+    const d = { ...draftRef.current, ...p };
+    draftRef.current = d;
+    setDraft(d);
+    setVersion((v) => v + 1);
+    lock.touch();
+  };
+
+  return (
+    <div className="mx-auto max-w-[760px]">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <h2 className="text-lg font-bold mr-auto">Header and packet settings</h2>
+        {otherHolderName && !held && <LockBadge name={otherHolderName} />}
+        {held && <SaveStatus state={autosave.state} />}
+        {held ? <button className="btn" onClick={() => { void lock.release(); }}>Done</button>
+          : !otherHolderName && !lost ? <button className="btn btn-primary" onClick={() => { void lock.acquire(); }}>Start editing</button> : null}
+      </div>
+      {lost && <p role="alert" className="mb-4 rounded-md border border-buzz bg-buzz-soft p-3 text-sm"><b>Not saved — someone else has the packet settings now.</b></p>}
+      {otherHolderName && !held && <p className="mb-4 text-sm text-ink-soft">{otherHolderName} is editing the header or rearranging the packet.</p>}
+
+      <label className="field-label" htmlFor="header-lines">Header, one line per row (printed in bold at the top)</label>
+      <textarea id="header-lines" rows={3} className="input qb-text font-bold mb-5" readOnly={!held}
+        value={draft.header.join('\n')}
+        onFocus={() => { if (!held && !otherHolderName) void lock.acquire(); }}
+        onChange={(e) => change({ header: e.target.value.split('\n') })} />
+
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" checked={draft.showBonusDifficulty} disabled={!held}
+          onChange={(e) => change({ showBonusDifficulty: e.target.checked })} />
+        <span>Show bonus part difficulty, as in <span className="qb-text">[10e]</span>, <span className="qb-text">[10m]</span>, <span className="qb-text">[10h]</span>
+          <span className="block text-sm text-ink-soft">Off prints plain <span className="qb-text">[10]</span>.</span></span>
+      </label>
+    </div>
+  );
+}

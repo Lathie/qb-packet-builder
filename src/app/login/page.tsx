@@ -26,7 +26,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
+    <main className="flex flex-1 items-center justify-center p-6 overflow-y-auto">
       <form onSubmit={onSubmit} className="w-full max-w-sm bg-paper rounded-lg border border-rule p-7 shadow-[0_1px_0_var(--color-rule)]">
         <h1 className="qb-text text-[26px] font-bold leading-tight mb-1">Packet Builder</h1>
         <p className="text-ink-soft text-sm mb-6">Sign in with the username and password you were sent.</p>

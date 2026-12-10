@@ -12,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/" className="qb-text font-bold text-[18px]">Packet Builder</Link>
         <AccountMenu me={me} />
       </header>
-      <div className="flex flex-col flex-1 min-h-0">{children}</div>
+      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">{children}</div>
     </div>
   );
 }

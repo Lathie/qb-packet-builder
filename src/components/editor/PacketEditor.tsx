@@ -6,10 +6,13 @@ import { useNow } from '@/lib/hooks/useNow';
 import { emptyBonus, emptyNote, emptyTossup } from '@/lib/model/factories';
 import type { PacketItem, Section } from '@/lib/model/types';
 import { itemNumbers } from '@/lib/render/layout';
-import { itemKey, lockHolder } from '@/lib/locks/lockState';
+import { itemKey, lockHolder, packetKey } from '@/lib/locks/lockState';
 import { FormattingProvider } from '@/components/RichTextField';
 import { ItemList } from './ItemList';
 import { TossupEditor } from './TossupEditor';
+import { BonusEditor } from './BonusEditor';
+import { NoteEditor } from './NoteEditor';
+import { HeaderEditor } from './HeaderEditor';
 
 export type MeLite = { id: string; displayName: string };
 
@@ -44,7 +47,8 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
     const common = { number: nums.get(item.id) ?? 0, otherHolderName: otherHolder(itemKey(item.id)), onDeleted: () => setSelectedId(null) };
     switch (item.kind) {
       case 'tossup': return <TossupEditor key={item.id} item={item} {...common} onDraft={onDraft} />;
-      default: return <p className="text-ink-soft">This kind of item can’t be edited yet.</p>;
+      case 'bonus': return <BonusEditor key={item.id} item={item} {...common} onDraft={onDraft} />;
+      case 'note': return <NoteEditor key={item.id} item={item} otherHolderName={common.otherHolderName} onDeleted={common.onDeleted} onDraft={onDraft} />;
     }
   }
 
@@ -58,7 +62,8 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
       <section aria-label="Editor" className="min-h-0 overflow-y-auto p-5">
         {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
         {data.error && <p role="alert" className="text-buzz mb-3">{data.error}</p>}
-        {selected ? editorFor(selected) : <p className="text-ink-soft">Pick a question on the left, or add one.</p>}
+        {selectedId === 'header' ? <HeaderEditor packet={data.packet} otherHolderName={otherHolder(packetKey(packetId))} />
+          : selected ? editorFor(selected) : <p className="text-ink-soft">Pick a question on the left, or add one.</p>}
       </section>
       <aside aria-label="Preview" className="hidden xl:block min-h-0 overflow-y-auto bg-desk p-5 border-l border-rule" />
     </div>
