@@ -11,7 +11,7 @@ import { Modal } from '@/components/AccountMenu';
 import { itemKey, lockHolder, packetKey } from '@/lib/locks/lockState';
 import { FormattingProvider } from '@/components/RichTextField';
 import { useLock } from '@/lib/locks/useLock';
-import { applyMove, computeMove, persistMove } from '@/lib/data/reorder';
+import { computeMove, moveOptimistically, persistMove } from '@/lib/data/reorder';
 import { ItemList } from './ItemList';
 import { TossupEditor } from './TossupEditor';
 import { BonusEditor } from './BonusEditor';
@@ -64,8 +64,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
         return;
       }
       setError(null);
-      data.setItems((items) => applyMove(items, moves));
-      await persistMove(packetId, moves);
+      await moveOptimistically(data.items, moves, data.setItems, (m) => persistMove(packetId, m));
     } catch (e) {
       setError(`Couldn’t move it: ${(e as Error).message}`);
     } finally {

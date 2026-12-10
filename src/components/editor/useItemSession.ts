@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/browser';
-import { useAutosave, type SaveResult, type SaveState } from '@/lib/data/useAutosave';
+import { useAutosave, type FlushResult, type SaveResult, type SaveState } from '@/lib/data/useAutosave';
 import { useLock, type UseLock } from '@/lib/locks/useLock';
 import { itemKey } from '@/lib/locks/lockState';
 import type { PacketItem } from '@/lib/model/types';
@@ -30,33 +30,36 @@ export type ItemSession<C> = {
  */
 export function useItemSession<C>(item: PacketItem & { content: C }): ItemSession<C> {
   const [draft, setDraft] = useState<C>(item.content);
-  const [version, setVersion] = useState(0);
+  // Each user edit is a new snapshot object; autosave saves (and retries) exactly that snapshot.
+  const [edit, setEdit] = useState<{ content: C } | null>(null);
   const draftRef = useRef(draft);
-  const flushRef = useRef<() => Promise<void>>(async () => {});
+  const flushRef = useRef<() => Promise<FlushResult>>(async () => 'none');
 
-  const lock = useLock(itemKey(item.id), item.packetId, { beforeRelease: () => flushRef.current() });
+  // Release only once the latest edit is saved ('denied' means the lock is gone anyway).
+  const lock = useLock(itemKey(item.id), item.packetId, { beforeRelease: async () => (await flushRef.current()) !== 'error' });
   const holding = lock.status === 'held';
 
-  const autosave = useAutosave(version, () => saveContent(item.id, draftRef.current));
+  const autosave = useAutosave(edit, (e) => (e ? saveContent(item.id, e.content) : Promise.resolve('ok' as const)));
   useEffect(() => { flushRef.current = autosave.flush; }, [autosave.flush]);
 
   const lockLost = lock.status === 'lost' || autosave.state === 'lock-lost';
   const editable = holding && !lockLost;
 
-  // Follow the server while not editing (and not sitting on unsaved, lost work).
+  // Follow the server while not editing — but never over unsaved or lost work.
+  const unsaved = autosave.state !== 'saved';
   useEffect(() => {
-    if (lock.status === 'held' || lockLost) return;
+    if (lock.status === 'held' || lockLost || unsaved) return;
     draftRef.current = item.content;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mirror server copy
     setDraft(item.content);
-  }, [item.content, lock.status, lockLost]);
+  }, [item.content, lock.status, lockLost, unsaved]);
 
   const change = useCallback((next: C | ((c: C) => C)) => {
     if (!editable) return;
     const value = typeof next === 'function' ? (next as (c: C) => C)(draftRef.current) : next;
     draftRef.current = value;
     setDraft(value);
-    setVersion((v) => v + 1);
+    setEdit({ content: value });
     lock.touch();
   }, [editable, lock]);
 

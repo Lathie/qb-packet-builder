@@ -53,6 +53,11 @@ describe('layoutTossup', () => {
     expect(plain(p[0])).toBe('3. A. B.');
   });
 
+  test('clues with stray edge spaces join with a single space', () => {
+    const p = layoutTossup(tossup({ clues: [clue(0, 'Foo (*) '), clue(1, '  bar.  ')] }), 3);
+    expect(plain(p[0])).toBe('3. Foo (*) bar.');
+  });
+
   test('answer and attribution paragraphs', () => {
     const p = layoutTossup(tossup({ clues: [clue(0, 'x')], ...answers({ answer: 'Slough' }) }), 2);
     expect(p.map(plain)).toEqual(['2. x', 'ANSWER: Slough', '<Forrest Weintraub>']);

@@ -109,3 +109,39 @@ test('beforeRelease runs before the idle release', async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
   expect(beforeRelease).toHaveBeenCalledTimes(1);
 });
+
+test('unmount while acquire is in flight releases the late lock and never heartbeats', async () => {
+  let resolveAcquire!: (v: { data: string; error: null }) => void;
+  rpc.mockImplementation((name: string) => {
+    if (name === 'acquire_lock') return new Promise((r) => { resolveAcquire = r; });
+    return Promise.resolve({ data: true, error: null });
+  });
+  const hook = renderHook(() => useLock('item:1', 'p1'));
+  let acquired: Promise<boolean>;
+  act(() => { acquired = hook.result.current.acquire(); });
+  hook.unmount();
+  await act(async () => { resolveAcquire({ data: 'me', error: null }); await acquired; });
+  expect(await acquired!).toBe(false);
+  expect(calls('release_lock')).toHaveLength(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(700_000); });
+  expect(calls('heartbeat_lock')).toHaveLength(0);
+  expect(calls('release_lock')).toHaveLength(1);
+});
+
+test('release keeps the lock when saving first fails', async () => {
+  const beforeRelease = vi.fn(async () => false);
+  const hook = renderHook(() => useLock('item:1', 'p1', { beforeRelease }));
+  await act(async () => { await hook.result.current.acquire(); });
+  await act(async () => { await hook.result.current.release(); });
+  expect(calls('release_lock')).toHaveLength(0);
+  expect(hook.result.current.status).toBe('held');
+});
+
+test('idle release is postponed when saving first fails', async () => {
+  const beforeRelease = vi.fn(async () => false);
+  const hook = renderHook(() => useLock('item:1', 'p1', { beforeRelease }));
+  await act(async () => { await hook.result.current.acquire(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+  expect(calls('release_lock')).toHaveLength(0);
+  expect(hook.result.current.status).toBe('held');
+});

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/browser';
-import { useAutosave, type SaveResult } from '@/lib/data/useAutosave';
+import { useAutosave, type FlushResult, type SaveResult } from '@/lib/data/useAutosave';
 import { useLock } from '@/lib/locks/useLock';
 import { packetKey } from '@/lib/locks/lockState';
 import type { Packet } from '@/lib/model/types';
@@ -22,29 +22,30 @@ export function HeaderEditor({ packet, otherHolderName }: { packet: Packet; othe
   const fromPacket = useCallback((): Draft => ({ header: packet.header, showBonusDifficulty: packet.showBonusDifficulty }), [packet]);
   const [draft, setDraft] = useState<Draft>(fromPacket);
   const draftRef = useRef(draft);
-  const [version, setVersion] = useState(0);
-  const flushRef = useRef<() => Promise<void>>(async () => {});
-  const lock = useLock(packetKey(packet.id), packet.id, { beforeRelease: () => flushRef.current() });
-  const autosave = useAutosave(version, () => savePacket(packet.id, draftRef.current));
+  const [edit, setEdit] = useState<Draft | null>(null);
+  const flushRef = useRef<() => Promise<FlushResult>>(async () => 'none');
+  const lock = useLock(packetKey(packet.id), packet.id, { beforeRelease: async () => (await flushRef.current()) !== 'error' });
+  const autosave = useAutosave(edit, (e) => (e ? savePacket(packet.id, e) : Promise.resolve('ok' as const)));
   useEffect(() => { flushRef.current = autosave.flush; }, [autosave.flush]);
 
   const lost = lock.status === 'lost' || autosave.state === 'lock-lost';
   const held = lock.status === 'held' && !lost;
 
+  const unsaved = autosave.state !== 'saved';
   useEffect(() => {
-    if (held || lost) return;
+    if (held || lost || unsaved) return;
     const d = fromPacket();
     draftRef.current = d;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mirror server copy
     setDraft(d);
-  }, [fromPacket, held, lost]);
+  }, [fromPacket, held, lost, unsaved]);
 
   const change = (p: Partial<Draft>) => {
     if (!held) return;
     const d = { ...draftRef.current, ...p };
     draftRef.current = d;
     setDraft(d);
-    setVersion((v) => v + 1);
+    setEdit(d);
     lock.touch();
   };
 

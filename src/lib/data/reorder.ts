@@ -65,3 +65,26 @@ export async function persistMove(packetId: string, moves: Move[]): Promise<void
     if (error) throw new Error(error.message);
   }
 }
+
+/**
+ * Apply a move locally, persist it, and if persisting fails put the moved items' sections and
+ * positions back (leaving any other changes that arrived meanwhile). Rethrows the error.
+ */
+export async function moveOptimistically(
+  before: PacketItem[],
+  moves: Move[],
+  setItems: (fn: (items: PacketItem[]) => PacketItem[]) => void,
+  persist: (moves: Move[]) => Promise<void>,
+): Promise<void> {
+  const prev = new Map(before.map((i) => [i.id, { section: i.section, position: i.position }]));
+  setItems((items) => applyMove(items, moves));
+  try {
+    await persist(moves);
+  } catch (e) {
+    setItems((items) => items.map((i) => {
+      const p = prev.get(i.id);
+      return p ? ({ ...i, ...p } as PacketItem) : i;
+    }));
+    throw e;
+  }
+}

@@ -26,6 +26,14 @@ export function applyPower(runs: Run[]): Run[] {
   return out;
 }
 
+/** Trim whitespace at the outer edges of a run list (dropping runs that become empty). */
+export function trimRuns(runs: Run[]): Run[] {
+  const out = runs.map((r) => ({ ...r }));
+  while (out.length && (out[0].text = out[0].text.replace(/^\s+/, '')) === '') out.shift();
+  while (out.length && (out[out.length - 1].text = out[out.length - 1].text.replace(/\s+$/, '')) === '') out.pop();
+  return out;
+}
+
 function italicize(runs: Run[]): Run[] {
   return runs.map((r) => ({ ...r, italic: true }));
 }
@@ -75,7 +83,7 @@ function withAttribution(paragraphs: Paragraph[], author: string, editor: string
 }
 
 export function layoutTossup(t: TossupContent, n: number): Paragraph[] {
-  const body = applyPower(joinGroups(sortClues(t.clues).map((c) => toRuns(c.text)), ' '));
+  const body = applyPower(joinGroups(sortClues(t.clues).map((c) => trimRuns(toRuns(c.text))), ' '));
   const first = [...lead(n, t.moderatorNote, body.length === 0), ...body];
   return withAttribution([first, answerLine(t)], t.author, t.editor);
 }

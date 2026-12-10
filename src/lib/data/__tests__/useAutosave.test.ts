@@ -105,3 +105,23 @@ test('strict mode still saves real changes', async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
   expect(save).toHaveBeenCalledTimes(1);
 });
+
+test('flush reports the save result', async () => {
+  const save = vi.fn(async () => 'error' as const);
+  const hook = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } });
+  await act(async () => { expect(await hook.result.current.flush()).toBe('none'); });
+  hook.rerender({ v: 'b' });
+  await act(async () => { expect(await hook.result.current.flush()).toBe('error'); });
+});
+
+test('a failed save is retried with the value that failed', async () => {
+  const seen: string[] = [];
+  let ok = false;
+  const save = vi.fn(async (v: string) => { seen.push(v); return ok ? 'ok' as const : 'error' as const; });
+  const hook = renderHook(({ v }) => useAutosave(v, save), { initialProps: { v: 'a' } });
+  hook.rerender({ v: 'typed' });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  ok = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(seen).toEqual(['typed', 'typed']);
+});

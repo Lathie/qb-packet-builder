@@ -9,11 +9,11 @@ grant execute on function public._test_rows(text) to authenticated;
 
 -- Two users, one packet with one tossup
 insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-00000000000a', 'a@qb.invalid'),
-  ('00000000-0000-0000-0000-00000000000b', 'b@qb.invalid');
+  ('00000000-0000-0000-0000-00000000000a', '_pgtap_a@qb.invalid'),
+  ('00000000-0000-0000-0000-00000000000b', '_pgtap_b@qb.invalid');
 insert into public.profiles (id, username, display_name) values
-  ('00000000-0000-0000-0000-00000000000a', 'alice', 'Alice'),
-  ('00000000-0000-0000-0000-00000000000b', 'bob', 'Bob');
+  ('00000000-0000-0000-0000-00000000000a', '_pgtap_alice', 'Alice'),
+  ('00000000-0000-0000-0000-00000000000b', '_pgtap_bob', 'Bob');
 insert into public.packets (id, name) values ('10000000-0000-0000-0000-000000000001', 'P');
 insert into public.packet_items (id, packet_id, kind, section, position, content) values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'tossup', 'tossups', 1, '{"v":0}');

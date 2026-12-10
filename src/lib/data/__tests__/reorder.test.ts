@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { PacketItem, Section } from '@/lib/model/types';
-import { applyMove, computeMove, sectionDropId } from '@/lib/data/reorder';
+import { applyMove, computeMove, moveOptimistically, sectionDropId } from '@/lib/data/reorder';
 import { emptyBonus, emptyNote, emptyTossup } from '@/lib/model/factories';
 
 function it(id: string, kind: PacketItem['kind'], section: Section, position: number): PacketItem {
@@ -49,4 +49,25 @@ test('applyMove renumbers positions and sections locally', () => {
   const out = applyMove(items, moves);
   const byId = Object.fromEntries(out.map((i) => [i.id, [i.section, i.position]]));
   expect(byId).toMatchObject({ t1: ['tossups', 1], t3: ['tossups', 3], n1: ['bonuses', 1], b1: ['bonuses', 2], b2: ['bonuses', 3] });
+});
+
+test('moveOptimistically rolls back positions when saving fails, keeping other updates', async () => {
+  let current = items;
+  const setItems = (fn: (i: PacketItem[]) => PacketItem[]) => { current = fn(current); };
+  const moves = computeMove(items, 't3', 't1')!;
+  const persist = async () => {
+    // Someone else's edit lands while the save is in flight.
+    current = current.map((i) => (i.id === 't2' ? { ...i, updatedAt: 'edited' } : i));
+    throw new Error('network down');
+  };
+  await expect(moveOptimistically(items, moves, setItems, persist)).rejects.toThrow('network down');
+  expect(current.filter((i) => i.section === 'tossups').sort((a, b) => a.position - b.position).map((i) => i.id)).toEqual(['t1', 't2', 't3', 'n1']);
+  expect(current.find((i) => i.id === 't2')!.updatedAt).toBe('edited');
+});
+
+test('moveOptimistically keeps the new order when saving succeeds', async () => {
+  let current = items;
+  const setItems = (fn: (i: PacketItem[]) => PacketItem[]) => { current = fn(current); };
+  await moveOptimistically(items, computeMove(items, 't3', 't1')!, setItems, async () => {});
+  expect(current.filter((i) => i.section === 'tossups').sort((a, b) => a.position - b.position).map((i) => i.id)).toEqual(['t3', 't1', 't2', 'n1']);
 });

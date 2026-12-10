@@ -20,7 +20,7 @@ export type UseLock = {
  * The database is the authority (RLS refuses writes without a fresh lock); this hook keeps the lock alive
  * while you work and lets it go when you leave or stop typing for 10 minutes.
  */
-export function useLock(key: string | null, packetId: string, opts: { beforeRelease?: () => Promise<void> } = {}): UseLock {
+export function useLock(key: string | null, packetId: string, opts: { beforeRelease?: () => Promise<boolean | void> } = {}): UseLock {
   const [status, setStatus] = useState<LockStatus>('idle');
   const [holderId, setHolderId] = useState<string | null>(null);
   const statusRef = useRef<LockStatus>('idle');
@@ -28,6 +28,9 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const token = useRef<string | null>(null);
+  // Bumped whenever the key changes or the component unmounts; an acquire that started in an
+  // older generation must hand back whatever it got instead of becoming a ghost lock.
+  const generation = useRef(0);
   const beforeRelease = useRef(opts.beforeRelease);
   useEffect(() => { beforeRelease.current = opts.beforeRelease; }, [opts.beforeRelease]);
 
@@ -43,26 +46,42 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
     idle.current = null;
   }, []);
 
+  /** Save pending work while we still hold the lock. false = the save failed, so keep the lock. */
+  const saveFirst = useCallback(async (): Promise<boolean> => {
+    try { return (await beforeRelease.current?.()) !== false; } catch { return false; }
+  }, []);
+
+  /** Unmount / key change: save if possible, and let go unless unsaved work is still being retried. */
   const releaseKey = useCallback(async (k: string) => {
     stopTimers();
-    // Save pending work while we still hold the lock, then let go.
-    try { await beforeRelease.current?.(); } catch { /* release anyway */ }
+    if (!(await saveFirst())) return; // the lock goes stale in 60 s; the retry saves meanwhile
     await supabaseBrowser().rpc('release_lock', { p_key: k });
-  }, [stopTimers]);
+  }, [saveFirst, stopTimers]);
+
+  const releaseRef = useRef<() => Promise<void>>(async () => {});
+  const armIdle = useCallback(() => {
+    if (idle.current) clearTimeout(idle.current);
+    idle.current = setTimeout(() => { void releaseRef.current(); }, IDLE_MS);
+  }, []);
 
   const release = useCallback(async () => {
     const k = keyRef.current;
-    const wasHeld = statusRef.current === 'held';
+    if (!k || statusRef.current !== 'held') {
+      set('idle');
+      setHolderId(null);
+      stopTimers();
+      return;
+    }
+    if (!(await saveFirst()) && keyRef.current === k && statusRef.current === 'held') {
+      armIdle(); // keep the lock (and the user's text) until the save goes through
+      return;
+    }
     set('idle');
     setHolderId(null);
     stopTimers();
-    if (k && wasHeld) await releaseKey(k);
-  }, [releaseKey, set, stopTimers]);
-
-  const armIdle = useCallback(() => {
-    if (idle.current) clearTimeout(idle.current);
-    idle.current = setTimeout(() => { void release(); }, IDLE_MS);
-  }, [release]);
+    await supabaseBrowser().rpc('release_lock', { p_key: k });
+  }, [armIdle, saveFirst, set, stopTimers]);
+  useEffect(() => { releaseRef.current = release; }, [release]);
 
   const touch = useCallback(() => {
     if (statusRef.current === 'held') armIdle();
@@ -74,9 +93,14 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
     if (statusRef.current === 'held') { armIdle(); return true; }
     if (statusRef.current === 'acquiring') return false;
     set('acquiring');
+    const gen = generation.current;
     const sb = supabaseBrowser();
     const [{ data, error }, me] = await Promise.all([sb.rpc('acquire_lock', { p_key: k, p_packet: packetId }), myUserId()]);
-    if (keyRef.current !== k) return false; // selection changed meanwhile
+    if (generation.current !== gen) {
+      // Unmounted or switched keys while waiting: give back a lock we just got.
+      if (!error && data === me) await sb.rpc('release_lock', { p_key: k });
+      return false;
+    }
     if (error) { set('idle'); return false; }
     setHolderId(data as string);
     if (data !== me) { set('denied'); return false; }
@@ -101,6 +125,7 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
   useEffect(() => {
     keyRef.current = key;
     return () => {
+      generation.current += 1;
       const wasHeld = statusRef.current === 'held';
       statusRef.current = 'idle';
       if (key && wasHeld) void releaseKey(key);
