@@ -34,7 +34,7 @@ export function CommentsPanel({ item, comments, profiles, meId, composeAnchor, o
         <p className="text-sm font-bold mb-1">{label}</p>
         {quote && <p className="qb-text text-[14px] italic text-ink-soft border-l-2 border-rule pl-2 mb-2">{quote}</p>}
         <Composer
-          key={`${anchor.kind}:${anchor.id}`}
+          key={`${item.id}:${anchor.kind}:${anchor.id}`}
           label={label}
           autoFocus={!!composeAnchor}
           placeholder="Leave a note for the writer…"

@@ -67,6 +67,14 @@ describe('CommentsPanel', () => {
     expect((screen.getByRole('button', { name: 'Post' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  test('unposted text does not carry over to another question', () => {
+    const { rerender } = setup();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment on the question' }), { target: { value: 'Draft for Q1' } });
+    const other: PacketItem = { ...item, id: 't2' };
+    rerender(<CommentsPanel item={other} comments={comments} profiles={profiles} meId="me" composeAnchor={null} onComposeDone={() => {}} onHighlight={() => {}} />);
+    expect((screen.getByRole('textbox', { name: 'Comment on the question' }) as HTMLTextAreaElement).value).toBe('');
+  });
+
   test('nothing selected', () => {
     render(<CommentsPanel item={null} comments={[]} profiles={profiles} meId="me" composeAnchor={null} onComposeDone={() => {}} onHighlight={() => {}} />);
     expect(screen.getByText('Pick a question to see its comments.')).toBeTruthy();

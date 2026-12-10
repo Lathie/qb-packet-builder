@@ -16,8 +16,9 @@ export function useComments(packetId: string): { comments: Comment[]; error: str
     async function load() {
       const { data, error: e } = await sb.from('comments').select('*').eq('packet_id', packetId);
       if (cancelled) return;
-      if (e) setError(e.message);
-      else setComments((data as CommentRow[]).map(commentFromRow));
+      if (e) { setError(`Couldn’t load comments: ${e.message}`); return; }
+      setError(null);
+      setComments((data as CommentRow[]).map(commentFromRow));
     }
     const onChange = (p: { eventType: 'INSERT' | 'UPDATE' | 'DELETE'; new: CommentRow; old: Partial<CommentRow> }) => {
       setComments((list) => (p.eventType === 'DELETE'

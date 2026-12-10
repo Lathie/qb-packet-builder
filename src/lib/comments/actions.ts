@@ -35,7 +35,7 @@ export async function replyTo(root: Comment, body: string): Promise<void> {
 
 export async function editComment(id: string, body: string): Promise<void> {
   const { data, error } = await supabaseBrowser().from('comments')
-    .update({ body: must(body), edited_at: new Date().toISOString() }).eq('id', id).select('id');
+    .update({ body: must(body) }).eq('id', id).select('id');
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error('You can only edit your own comments.');
 }

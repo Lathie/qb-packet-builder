@@ -32,7 +32,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const { comments } = useComments(packetId);
+  const { comments, error: commentsError } = useComments(packetId);
   // Right pane: which tab (kept while moving between questions), what to highlight, and a pending comment anchor.
   const [rightTab, setRightTab] = useState<'preview' | 'comments'>('preview');
   const [highlight, setHighlight] = useState<Anchor | null>(null);
@@ -130,6 +130,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
         </div>
         {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
         {data.error && <p role="alert" className="text-buzz mb-3">{data.error}</p>}
+        {commentsError && <p role="alert" className="text-buzz mb-3">{commentsError}</p>}
         {selectedId === 'header' ? <HeaderEditor packet={data.packet} otherHolderName={otherHolder(packetKey(packetId))} />
           : selected ? editorFor(selected) : <p className="text-ink-soft">Pick a question on the left, or add one.</p>}
       </section>
