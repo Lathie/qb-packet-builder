@@ -135,7 +135,9 @@ export function RichTextField({ value, onChange, readOnly, onActivate, placehold
     const ok = await onActivate();
     if (ok && editor) {
       editor.setEditable(true);
-      editor.commands.focus('end');
+      // Focus synchronously (commands.focus defers a frame) so the very next keystroke lands in the field.
+      editor.view.focus();
+      editor.commands.setTextSelection(editor.state.doc.content.size);
     }
   }
 
