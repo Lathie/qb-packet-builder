@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Paragraph, Run } from '@/lib/model/types';
-import type { PacketLayout } from '@/lib/render/layout';
+import { mergeRuns, type PacketLayout } from '@/lib/render/layout';
 
 function runStyle(r: Run): CSSProperties {
   const s: CSSProperties = {};
@@ -17,7 +17,7 @@ export function ParagraphsHtml({ paragraphs }: { paragraphs: Paragraph[] }) {
     <>
       {paragraphs.map((p, i) => (
         <p key={i} className="m-0">
-          {p.map((r, j) => <span key={j} style={runStyle(r)}>{r.text}</span>)}
+          {mergeRuns(p).map((r, j) => <span key={j} style={runStyle(r)}>{r.text}</span>)}
         </p>
       ))}
     </>

@@ -156,3 +156,34 @@ export function layoutPacket(packet: Packet, items: PacketItem[]): PacketLayout 
   }
   return blocks;
 }
+
+const styleKey = (r: Run) => `${!!r.bold}${!!r.italic}${!!r.underline}${!!r.gray}`;
+
+/**
+ * Normalize runs for rendering: drop empty runs, fold whitespace-only runs into a neighbour
+ * (the PDF engine breaks lines at standalone space runs), then merge same-style neighbours.
+ */
+export function mergeRuns(p: Paragraph): Paragraph {
+  const out: Run[] = [];
+  let carry = ''; // leading whitespace waiting for a run to attach to
+  for (const r of p) {
+    if (r.text === '') continue;
+    if (r.text.trim() === '') {
+      const prev = out[out.length - 1];
+      if (prev && !prev.underline) prev.text += r.text;
+      else carry += r.text;
+      continue;
+    }
+    const run = { ...r, text: carry + r.text };
+    carry = '';
+    const prev = out[out.length - 1];
+    if (prev && styleKey(prev) === styleKey(run)) prev.text += run.text;
+    else out.push(run);
+  }
+  if (carry) {
+    const prev = out[out.length - 1];
+    if (prev) prev.text += carry;
+    else out.push({ text: carry });
+  }
+  return out;
+}

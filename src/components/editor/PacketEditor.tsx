@@ -17,6 +17,7 @@ import { TossupEditor } from './TossupEditor';
 import { BonusEditor } from './BonusEditor';
 import { NoteEditor } from './NoteEditor';
 import { HeaderEditor } from './HeaderEditor';
+import { ExportDialog } from './ExportDialog';
 
 export type MeLite = { id: string; displayName: string };
 
@@ -26,6 +27,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   const [selectedId, setSelectedId] = useState<string | 'header' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   // The selected item's unsaved local content, for the live preview.
   const [draft, setDraft] = useState<{ id: string; content: unknown } | null>(null);
   const onDraft = useCallback((id: string, content: unknown) => setDraft({ id, content }), []);
@@ -96,7 +98,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
     <div className="flex-1 min-h-0 grid grid-cols-[300px_1fr] xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)]">
       <ItemList
         packet={data.packet} items={data.items} locks={data.locks} profiles={data.profiles}
-        meId={me.id} now={now} selectedId={selectedId} onSelect={setSelectedId} onAdd={onAdd} onExport={() => {}}
+        meId={me.id} now={now} selectedId={selectedId} onSelect={setSelectedId} onAdd={onAdd} onExport={() => setExportOpen(true)}
         onDragStart={onDragStart} onMove={onMove}
         onDragCancel={() => { if (!keepPacketLock.current) void packetLock.release(); }}
       />
@@ -111,6 +113,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
         <p className="text-sm text-ink-soft mb-2">{live ? 'As it will print' : 'Whole packet, as it will print'}</p>
         <div className="bg-paper border border-rule rounded-sm px-8 py-7 shadow-[0_1px_2px_rgba(26,34,51,.08)] qb-text text-[15px] leading-[1.35]">{preview}</div>
       </aside>
+      {exportOpen && <ExportDialog packet={data.packet} items={liveItems} onClose={() => setExportOpen(false)} onJump={setSelectedId} />}
       {previewOpen && (
         <Modal title="Preview" wide onClose={() => setPreviewOpen(false)}>
           <div className="bg-paper border border-rule px-6 py-5 max-h-[70vh] overflow-y-auto"><LayoutHtml layout={layoutPacket(data.packet, liveItems)} /></div>
