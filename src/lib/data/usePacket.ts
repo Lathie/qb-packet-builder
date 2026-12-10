@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/browser';
+import { subscribeAuthed } from '@/lib/supabase/realtime';
 import type { Packet, PacketItem, Section } from '@/lib/model/types';
 import { itemFromRow, packetFromRow, type ItemRow, type PacketRow } from './mappers';
 
@@ -82,17 +83,7 @@ export function usePacket(packetId: string): PacketState & {
     };
 
     const itemFilter = `packet_id=eq.${packetId}`;
-    let channel: ReturnType<typeof sb.channel> | null = null;
-
-    async function start() {
-      // Join the realtime socket as the signed-in user; joining as anon would be filtered to nothing by RLS.
-      const { data: { session } } = await sb.auth.getSession();
-      if (cancelled) return;
-      await sb.realtime.setAuth(session?.access_token ?? null);
-      if (cancelled) return;
-      channel = sb
-      // Unique per subscription: reusing a topic can hand back a channel that is still being torn down.
-      .channel(`packet-${packetId}-${crypto.randomUUID()}`)
+    const unsubscribe = subscribeAuthed(sb, `packet-${packetId}`, (ch) => ch
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'packets', filter: `id=eq.${packetId}` },
         (payload) => setState((s) => ({ ...s, packet: packetFromRow(payload.new as PacketRow) })))
       // DELETE events can't be filtered; ids not in our lists are ignored by applyChange.
@@ -104,17 +95,13 @@ export function usePacket(packetId: string): PacketState & {
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'packet_items' }, onItem as never)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'locks', filter: itemFilter }, onLock as never)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'locks', filter: itemFilter }, onLock as never)
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'locks' }, onLock as never)
-      .subscribe((status) => {
-        // Load (or reload after a reconnect) once the subscription is live, so nothing is missed in between.
-        if (status === 'SUBSCRIBED') loadAll();
-      });
-    }
-    void start();
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'locks' }, onLock as never),
+    // Load (or reload after a reconnect) once the subscription is live, so nothing is missed in between.
+    () => { void loadAll(); });
 
     return () => {
       cancelled = true;
-      if (channel) sb.removeChannel(channel);
+      unsubscribe();
     };
   }, [packetId]);
 
