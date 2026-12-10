@@ -64,15 +64,15 @@ export function FormatToolbar() {
   );
   return (
     <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-1.5">
-      {btn(<i className="qb-text">I</i>, 'Italic (⌘I)', !!marks?.italic, (e) => e.chain().focus().toggleItalic().run())}
-      {btn(<b className="qb-text">B</b>, 'Bold (⌘B)', !!marks?.bold, (e) => e.chain().focus().toggleBold().run())}
-      {btn(<u className="qb-text">U</u>, 'Underline (⌘U)', !!marks?.underline, (e) => e.chain().focus().toggleUnderline().run())}
-      {btn(<b className="qb-text"><u>Req</u></b>, 'Required part of the answer: bold + underline', !!marks?.bold && !!marks?.underline, (e) => {
+      {btn(<i className="font-serif">I</i>, 'Italic (⌘I)', !!marks?.italic, (e) => e.chain().focus().toggleItalic().run())}
+      {btn(<b className="font-serif">B</b>, 'Bold (⌘B)', !!marks?.bold, (e) => e.chain().focus().toggleBold().run())}
+      {btn(<u className="font-serif">U</u>, 'Underline (⌘U)', !!marks?.underline, (e) => e.chain().focus().toggleUnderline().run())}
+      {btn(<b className="font-serif"><u>Req</u></b>, 'Required part of the answer: bold + underline', !!marks?.bold && !!marks?.underline, (e) => {
         const on = e.isActive('bold') && e.isActive('underline');
         e.chain().focus()[on ? 'unsetBold' : 'setBold']()[on ? 'unsetUnderline' : 'setUnderline']().run();
       })}
-      {btn(<span className="qb-text text-pron">pron.</span>, 'Gray text for pronunciation guides (⌘⇧G)', !!marks?.gray, (e) => e.chain().focus().toggleMark('gray').run())}
-      {ctx?.active?.showPowerButton && btn(<span className="qb-text font-bold">(*)</span>, 'Insert the power mark (*)', false, (e) => e.chain().focus().insertContent('(*)').run())}
+      {btn(<span className="font-serif text-pron">pron.</span>, 'Gray text for pronunciation guides (⌘⇧G)', !!marks?.gray, (e) => e.chain().focus().toggleMark('gray').run())}
+      {ctx?.active?.showPowerButton && btn(<span className="font-serif font-bold">(*)</span>, 'Insert the power mark (*)', false, (e) => e.chain().focus().insertContent('(*)').run())}
     </div>
   );
 }

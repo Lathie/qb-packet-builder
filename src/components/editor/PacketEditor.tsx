@@ -5,7 +5,9 @@ import { addItem, usePacket } from '@/lib/data/usePacket';
 import { useNow } from '@/lib/hooks/useNow';
 import { emptyBonus, emptyNote, emptyTossup } from '@/lib/model/factories';
 import type { PacketItem, Section } from '@/lib/model/types';
-import { itemNumbers } from '@/lib/render/layout';
+import { itemNumbers, layoutItem, layoutPacket } from '@/lib/render/layout';
+import { LayoutHtml, ParagraphsHtml } from '@/components/preview/LayoutHtml';
+import { Modal } from '@/components/AccountMenu';
 import { itemKey, lockHolder, packetKey } from '@/lib/locks/lockState';
 import { FormattingProvider } from '@/components/RichTextField';
 import { useLock } from '@/lib/locks/useLock';
@@ -23,6 +25,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   const now = useNow();
   const [selectedId, setSelectedId] = useState<string | 'header' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   // The selected item's unsaved local content, for the live preview.
   const [draft, setDraft] = useState<{ id: string; content: unknown } | null>(null);
   const onDraft = useCallback((id: string, content: unknown) => setDraft({ id, content }), []);
@@ -69,6 +72,12 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   }
 
   const selected = data.items.find((i) => i.id === selectedId) ?? null;
+  // Preview the selected item from its local draft, so it updates as you type.
+  const live = selected && draft?.id === selected.id ? ({ ...selected, content: draft.content } as PacketItem) : selected;
+  const liveItems = live ? data.items.map((i) => (i.id === live.id ? live : i)) : data.items;
+  const preview = live
+    ? <ParagraphsHtml paragraphs={layoutItem(live, liveItems, data.packet.showBonusDifficulty)} />
+    : <LayoutHtml layout={layoutPacket(data.packet, liveItems)} />;
   const nums = itemNumbers(data.items);
   const nameOf = (userId: string | null) => (userId && userId !== me.id ? data.profiles.get(userId)?.displayName ?? 'Someone' : null);
   const otherHolder = (key: string) => nameOf(lockHolder(data.locks, key, now));
@@ -92,12 +101,21 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
         onDragCancel={() => { if (!keepPacketLock.current) void packetLock.release(); }}
       />
       <section aria-label="Editor" className="min-h-0 overflow-y-auto p-5">
+        <div className="xl:hidden flex justify-end mb-2"><button className="btn" onClick={() => setPreviewOpen(true)}>Preview packet</button></div>
         {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
         {data.error && <p role="alert" className="text-buzz mb-3">{data.error}</p>}
         {selectedId === 'header' ? <HeaderEditor packet={data.packet} otherHolderName={otherHolder(packetKey(packetId))} />
           : selected ? editorFor(selected) : <p className="text-ink-soft">Pick a question on the left, or add one.</p>}
       </section>
-      <aside aria-label="Preview" className="hidden xl:block min-h-0 overflow-y-auto bg-desk p-5 border-l border-rule" />
+      <aside aria-label="Preview" className="hidden xl:block min-h-0 overflow-y-auto bg-desk p-5 border-l border-rule">
+        <p className="text-sm text-ink-soft mb-2">{live ? 'As it will print' : 'Whole packet, as it will print'}</p>
+        <div className="bg-paper border border-rule rounded-sm px-8 py-7 shadow-[0_1px_2px_rgba(26,34,51,.08)] qb-text text-[15px] leading-[1.35]">{preview}</div>
+      </aside>
+      {previewOpen && (
+        <Modal title="Preview" wide onClose={() => setPreviewOpen(false)}>
+          <div className="bg-paper border border-rule px-6 py-5 max-h-[70vh] overflow-y-auto"><LayoutHtml layout={layoutPacket(data.packet, liveItems)} /></div>
+        </Modal>
+      )}
     </div>
     </FormattingProvider>
   );
