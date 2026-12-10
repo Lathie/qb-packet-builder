@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:db": "supabase test db",
+    "test:db": "bash scripts/test-db.sh",
     "e2e": "playwright test",
     "users": "tsx --env-file=.env.local scripts/users.ts"
   },
