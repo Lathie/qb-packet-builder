@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { addItem, usePacket } from '@/lib/data/usePacket';
 import { useNow } from '@/lib/hooks/useNow';
@@ -8,6 +8,8 @@ import type { PacketItem, Section } from '@/lib/model/types';
 import { itemNumbers } from '@/lib/render/layout';
 import { itemKey, lockHolder, packetKey } from '@/lib/locks/lockState';
 import { FormattingProvider } from '@/components/RichTextField';
+import { useLock } from '@/lib/locks/useLock';
+import { applyMove, computeMove, persistMove } from '@/lib/data/reorder';
 import { ItemList } from './ItemList';
 import { TossupEditor } from './TossupEditor';
 import { BonusEditor } from './BonusEditor';
@@ -24,6 +26,9 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   // The selected item's unsaved local content, for the live preview.
   const [draft, setDraft] = useState<{ id: string; content: unknown } | null>(null);
   const onDraft = useCallback((id: string, content: unknown) => setDraft({ id, content }), []);
+  const packetLock = useLock(packetKey(packetId), packetId);
+  // If I already hold the packet lock (header editor open), a drag must not release it afterwards.
+  const keepPacketLock = useRef(false);
 
   if (data.loading) return <p className="p-6 text-ink-soft">Loading packet…</p>;
   if (!data.packet) return <p className="p-6">{data.error} <Link className="underline" href="/">Back to packets</Link></p>;
@@ -35,6 +40,31 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
       setSelectedId(await addItem(packetId, kind, section, content));
     } catch (e) {
       setError((e as Error).message);
+    }
+  }
+
+  async function onDragStart(): Promise<boolean> {
+    keepPacketLock.current = lockHolder(data.locks, packetKey(packetId), Date.now()) === me.id;
+    if (keepPacketLock.current) return true;
+    const ok = await packetLock.acquire();
+    if (!ok) setError('Someone else is rearranging this packet right now.');
+    return ok;
+  }
+
+  async function onMove(activeId: string, overId: string | null) {
+    const moves = overId ? computeMove(data.items, activeId, overId) : null;
+    try {
+      if (!moves) {
+        if (overId && overId !== activeId) setError('Tossups stay in the Tossups section and bonuses in Bonuses. Notes can go in either.');
+        return;
+      }
+      setError(null);
+      data.setItems((items) => applyMove(items, moves));
+      await persistMove(packetId, moves);
+    } catch (e) {
+      setError(`Couldn’t move it: ${(e as Error).message}`);
+    } finally {
+      if (!keepPacketLock.current) await packetLock.release();
     }
   }
 
@@ -58,6 +88,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
       <ItemList
         packet={data.packet} items={data.items} locks={data.locks} profiles={data.profiles}
         meId={me.id} now={now} selectedId={selectedId} onSelect={setSelectedId} onAdd={onAdd} onExport={() => {}}
+        onDragStart={onDragStart} onMove={onMove}
       />
       <section aria-label="Editor" className="min-h-0 overflow-y-auto p-5">
         {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
