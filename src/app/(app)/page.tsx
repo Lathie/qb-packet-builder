@@ -1,3 +1,5 @@
+import { PacketList } from './PacketList';
+
 export default function PacketsPage() {
-  return <main className="p-6">Packets</main>;
+  return <PacketList />;
 }
