@@ -1,0 +1,47 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { addItem, usePacket } from '@/lib/data/usePacket';
+import { useNow } from '@/lib/hooks/useNow';
+import { emptyBonus, emptyNote, emptyTossup } from '@/lib/model/factories';
+import type { PacketItem, Section } from '@/lib/model/types';
+import { ItemList } from './ItemList';
+
+export type MeLite = { id: string; displayName: string };
+
+export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite }) {
+  const data = usePacket(packetId);
+  const now = useNow();
+  const [selectedId, setSelectedId] = useState<string | 'header' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (data.loading) return <p className="p-6 text-ink-soft">Loading packet…</p>;
+  if (!data.packet) return <p className="p-6">{data.error} <Link className="underline" href="/">Back to packets</Link></p>;
+
+  async function onAdd(kind: PacketItem['kind'], section: Section) {
+    setError(null);
+    const content = kind === 'tossup' ? emptyTossup(me.displayName) : kind === 'bonus' ? emptyBonus(me.displayName) : emptyNote();
+    try {
+      setSelectedId(await addItem(packetId, kind, section, content));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  const selected = data.items.find((i) => i.id === selectedId) ?? null;
+
+  return (
+    <div className="flex-1 min-h-0 grid grid-cols-[300px_1fr] xl:grid-cols-[300px_minmax(0,1fr)_minmax(0,1fr)]">
+      <ItemList
+        packet={data.packet} items={data.items} locks={data.locks} profiles={data.profiles}
+        meId={me.id} now={now} selectedId={selectedId} onSelect={setSelectedId} onAdd={onAdd} onExport={() => {}}
+      />
+      <section aria-label="Editor" className="min-h-0 overflow-y-auto p-5">
+        {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
+        {data.error && <p role="alert" className="text-buzz mb-3">{data.error}</p>}
+        {selected ? <pre className="text-xs">{JSON.stringify(selected.kind)}</pre> : <p className="text-ink-soft">Pick a question on the left, or add one.</p>}
+      </section>
+      <aside aria-label="Preview" className="hidden xl:block min-h-0 overflow-y-auto bg-desk p-5 border-l border-rule" />
+    </div>
+  );
+}
