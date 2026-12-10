@@ -20,7 +20,7 @@ export type UseLock = {
  * The database is the authority (RLS refuses writes without a fresh lock); this hook keeps the lock alive
  * while you work and lets it go when you leave or stop typing for 10 minutes.
  */
-export function useLock(key: string | null, packetId: string): UseLock {
+export function useLock(key: string | null, packetId: string, opts: { beforeRelease?: () => Promise<void> } = {}): UseLock {
   const [status, setStatus] = useState<LockStatus>('idle');
   const [holderId, setHolderId] = useState<string | null>(null);
   const statusRef = useRef<LockStatus>('idle');
@@ -28,6 +28,8 @@ export function useLock(key: string | null, packetId: string): UseLock {
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const token = useRef<string | null>(null);
+  const beforeRelease = useRef(opts.beforeRelease);
+  useEffect(() => { beforeRelease.current = opts.beforeRelease; }, [opts.beforeRelease]);
 
   const set = useCallback((s: LockStatus) => {
     statusRef.current = s;
@@ -43,6 +45,8 @@ export function useLock(key: string | null, packetId: string): UseLock {
 
   const releaseKey = useCallback(async (k: string) => {
     stopTimers();
+    // Save pending work while we still hold the lock, then let go.
+    try { await beforeRelease.current?.(); } catch { /* release anyway */ }
     await supabaseBrowser().rpc('release_lock', { p_key: k });
   }, [stopTimers]);
 

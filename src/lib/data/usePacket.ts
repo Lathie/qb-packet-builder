@@ -82,8 +82,17 @@ export function usePacket(packetId: string): PacketState & {
     };
 
     const itemFilter = `packet_id=eq.${packetId}`;
-    const channel = sb
-      .channel(`packet-${packetId}`)
+    let channel: ReturnType<typeof sb.channel> | null = null;
+
+    async function start() {
+      // Join the realtime socket as the signed-in user; joining as anon would be filtered to nothing by RLS.
+      const { data: { session } } = await sb.auth.getSession();
+      if (cancelled) return;
+      await sb.realtime.setAuth(session?.access_token ?? null);
+      if (cancelled) return;
+      channel = sb
+      // Unique per subscription: reusing a topic can hand back a channel that is still being torn down.
+      .channel(`packet-${packetId}-${crypto.randomUUID()}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'packets', filter: `id=eq.${packetId}` },
         (payload) => setState((s) => ({ ...s, packet: packetFromRow(payload.new as PacketRow) })))
       // DELETE events can't be filtered; ids not in our lists are ignored by applyChange.
@@ -100,10 +109,12 @@ export function usePacket(packetId: string): PacketState & {
         // Load (or reload after a reconnect) once the subscription is live, so nothing is missed in between.
         if (status === 'SUBSCRIBED') loadAll();
       });
+    }
+    void start();
 
     return () => {
       cancelled = true;
-      sb.removeChannel(channel);
+      if (channel) sb.removeChannel(channel);
     };
   }, [packetId]);
 

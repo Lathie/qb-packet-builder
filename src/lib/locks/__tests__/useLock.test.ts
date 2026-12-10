@@ -86,3 +86,26 @@ test('release stops heartbeats', async () => {
   expect(calls('heartbeat_lock')).toHaveLength(0);
   expect(result.current.status).toBe('idle');
 });
+
+test('beforeRelease runs before release_lock on unmount', async () => {
+  const order: string[] = [];
+  rpc.mockImplementation(async (name: string) => {
+    order.push(name);
+    if (name === 'acquire_lock') return { data: 'me', error: null };
+    return { data: true, error: null };
+  });
+  const beforeRelease = vi.fn(async () => { order.push('beforeRelease'); });
+  const hook = renderHook(() => useLock('item:1', 'p1', { beforeRelease }));
+  await act(async () => { await hook.result.current.acquire(); });
+  hook.unmount();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(order).toEqual(['acquire_lock', 'beforeRelease', 'release_lock']);
+});
+
+test('beforeRelease runs before the idle release', async () => {
+  const beforeRelease = vi.fn(async () => {});
+  const hook = renderHook(() => useLock('item:1', 'p1', { beforeRelease }));
+  await act(async () => { await hook.result.current.acquire(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+  expect(beforeRelease).toHaveBeenCalledTimes(1);
+});
