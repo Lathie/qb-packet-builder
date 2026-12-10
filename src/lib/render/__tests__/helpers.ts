@@ -33,3 +33,22 @@ export const clue = (difficulty: number, text: string | RichText): Clue => ({
 });
 
 export const empty = emptyDoc;
+
+import type { BonusContent, NoteContent, Packet, PacketItem, Section, TossupContent } from '@/lib/model/types';
+import { emptyBonus, emptyNote, emptyTossup } from '@/lib/model/factories';
+
+let itemN = 0;
+export function item(kind: 'tossup', section?: Section, content?: Partial<TossupContent>): PacketItem;
+export function item(kind: 'bonus', section?: Section, content?: Partial<BonusContent>): PacketItem;
+export function item(kind: 'note', section?: Section, content?: Partial<NoteContent>): PacketItem;
+export function item(kind: PacketItem['kind'], section?: Section, content: object = {}): PacketItem {
+  const id = `i${itemN++}`;
+  const base = { id, packetId: 'p', position: itemN, updatedAt: '', updatedBy: null };
+  if (kind === 'tossup') return { ...base, kind, section: section ?? 'tossups', content: { ...emptyTossup('A'), ...content } };
+  if (kind === 'bonus') return { ...base, kind, section: section ?? 'bonuses', content: { ...emptyBonus('A'), ...content } };
+  return { ...base, kind, section: section ?? 'tossups', content: { ...emptyNote(), ...content } };
+}
+
+export function packet(over: Partial<Packet> = {}): Packet {
+  return { id: 'p', name: 'Test', header: ['2026 PACE NSC', 'All-Star Game'], showBonusDifficulty: true, createdAt: '', updatedAt: '', ...over };
+}

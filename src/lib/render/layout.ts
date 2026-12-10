@@ -1,4 +1,4 @@
-import type { AnswerFields, Paragraph, Run, TossupContent } from '@/lib/model/types';
+import type { AnswerFields, BonusContent, NoteContent, Packet, PacketItem, Paragraph, Run, TossupContent } from '@/lib/model/types';
 import { sortClues } from './clues';
 import { isEmpty, toRuns } from './richtext';
 
@@ -78,4 +78,81 @@ export function layoutTossup(t: TossupContent, n: number): Paragraph[] {
   const body = applyPower(joinGroups(sortClues(t.clues).map((c) => toRuns(c.text)), ' '));
   const first = [...lead(n, t.moderatorNote, body.length === 0), ...body];
   return withAttribution([first, answerLine(t)], t.author, t.editor);
+}
+
+export type Block =
+  | { type: 'header'; lines: string[] }
+  | { type: 'heading'; text: 'Tossups' | 'Bonuses' }
+  | { type: 'item'; itemId: string; kind: PacketItem['kind']; paragraphs: Paragraph[] }
+  | { type: 'pageBreak' };
+export type PacketLayout = Block[];
+
+export function layoutBonus(b: BonusContent, n: number, showDifficulty: boolean): Paragraph[] {
+  const leadin = toRuns(b.leadin);
+  const paragraphs: Paragraph[] = [[...lead(n, b.moderatorNote, leadin.length === 0), ...leadin]];
+  for (const part of b.parts) {
+    const label = `[${part.value}${showDifficulty ? part.difficulty : ''}] `;
+    paragraphs.push([{ text: label }, ...toRuns(part.text)]);
+    paragraphs.push(answerLine(part));
+  }
+  return withAttribution(paragraphs, b.author, b.editor);
+}
+
+export function layoutNote(n: NoteContent): Paragraph[] {
+  const runs = toRuns(n.text);
+  return runs.length ? [runs] : [];
+}
+
+const SECTION_ORDER = { tossups: 0, bonuses: 1 } as const;
+
+/** Items in print order: tossups section then bonuses section, each by position. */
+export function orderedItems(items: PacketItem[]): PacketItem[] {
+  return [...items].sort((a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || a.position - b.position);
+}
+
+/** Tossups numbered 1..n and bonuses 1..m in print order; notes get no number. */
+export function itemNumbers(items: PacketItem[]): Map<string, number> {
+  const nums = new Map<string, number>();
+  let t = 0;
+  let b = 0;
+  for (const it of orderedItems(items)) {
+    if (it.kind === 'tossup') nums.set(it.id, ++t);
+    else if (it.kind === 'bonus') nums.set(it.id, ++b);
+  }
+  return nums;
+}
+
+function layoutWithNumber(item: PacketItem, n: number, showDifficulty: boolean): Paragraph[] {
+  switch (item.kind) {
+    case 'tossup': return layoutTossup(item.content, n);
+    case 'bonus': return layoutBonus(item.content, n, showDifficulty);
+    case 'note': return layoutNote(item.content);
+  }
+}
+
+export function layoutItem(item: PacketItem, items: PacketItem[], showDifficulty: boolean): Paragraph[] {
+  const n = itemNumbers(items.some((i) => i.id === item.id) ? items : [...items, item]).get(item.id) ?? 0;
+  return layoutWithNumber(item, n, showDifficulty);
+}
+
+export function layoutPacket(packet: Packet, items: PacketItem[]): PacketLayout {
+  const blocks: Block[] = [];
+  const lines = packet.header.map((l) => l.trim()).filter((l) => l !== '');
+  if (lines.length) blocks.push({ type: 'header', lines });
+  const nums = itemNumbers(items);
+  const ordered = orderedItems(items);
+  const toBlock = (it: PacketItem): Block => ({
+    type: 'item', itemId: it.id, kind: it.kind,
+    paragraphs: layoutWithNumber(it, nums.get(it.id) ?? 0, packet.showBonusDifficulty),
+  });
+  const tossupSection = ordered.filter((i) => i.section === 'tossups');
+  const bonusSection = ordered.filter((i) => i.section === 'bonuses');
+  const hasBonuses = items.some((i) => i.kind === 'bonus');
+  if (hasBonuses) blocks.push({ type: 'heading', text: 'Tossups' });
+  blocks.push(...tossupSection.map(toBlock));
+  if (bonusSection.length) {
+    blocks.push({ type: 'pageBreak' }, { type: 'heading', text: 'Bonuses' });
+    blocks.push(...bonusSection.map(toBlock));
+  }
+  return blocks;
 }
