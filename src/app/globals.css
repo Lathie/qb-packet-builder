@@ -1,26 +1,58 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Tokens: a cool writing desk, navy ink, white paper; red is reserved for buzzer-style locks. */
+@theme {
+  --color-desk: #e8ecef;
+  --color-panel: #f6f8f9;
+  --color-paper: #ffffff;
+  --color-ink: #1a2233;
+  --color-ink-soft: #4b566b;
+  --color-ink-faint: #7d879a;
+  --color-rule: #c9d1d8;
+  --color-signal: #2f5bd3;
+  --color-signal-soft: #e3eafb;
+  --color-buzz: #e0322b;
+  --color-buzz-soft: #fde9e7;
+  --color-pron: #888888;
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-serif: var(--font-serif), "Times New Roman", serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html { color-scheme: light; }
+body { background: var(--color-desk); color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.45; }
+
+:focus-visible { outline: 2px solid var(--color-signal); outline-offset: 2px; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: .4em; border-radius: 6px; padding: .4em .8em; font-weight: 700; font-size: 14px; border: 1px solid var(--color-rule); background: var(--color-paper); color: var(--color-ink); cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--color-ink-faint); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: var(--color-signal); border-color: var(--color-signal); color: white; }
+.btn-primary:hover:not(:disabled) { background: #2449b0; border-color: #2449b0; }
+.btn-quiet { border-color: transparent; background: transparent; color: var(--color-ink-soft); font-weight: 400; }
+.btn-quiet:hover:not(:disabled) { background: var(--color-signal-soft); border-color: transparent; color: var(--color-ink); }
+.btn-danger { color: var(--color-buzz); }
+
+.field-label { display: block; font-size: 13px; color: var(--color-ink-soft); margin-bottom: 3px; }
+.input { width: 100%; border: 1px solid var(--color-rule); border-radius: 6px; padding: .45em .6em; background: var(--color-paper); color: var(--color-ink); }
+.input:focus { outline: 2px solid var(--color-signal); outline-offset: -1px; border-color: transparent; }
+.input:read-only, .input:disabled { background: var(--color-panel); color: var(--color-ink-soft); }
+
+/* Buzzer light: the lock indicator */
+.buzzer { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--color-buzz); white-space: nowrap; }
+.buzzer::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--color-buzz); box-shadow: 0 0 0 3px var(--color-buzz-soft), 0 0 8px 1px rgba(224, 50, 43, .55); flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .buzzer.lit::before { animation: buzz-in .5s ease-out 1; }
+  @keyframes buzz-in { 0% { box-shadow: 0 0 0 3px var(--color-buzz-soft), 0 0 18px 6px rgba(224, 50, 43, .9); } }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* Question text — same face as the printed packet */
+.qb-text { font-family: var(--font-serif); font-size: 16px; line-height: 1.4; color: #111; }
+.qb-text .pron, .ProseMirror .pron { color: var(--color-pron); }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+/* Rich text fields */
+.rt-field .ProseMirror { font-family: var(--font-serif); font-size: 16px; line-height: 1.4; min-height: 1.6em; padding: .35em .55em; border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-paper); white-space: pre-wrap; }
+.rt-field .ProseMirror:focus { outline: 2px solid var(--color-signal); outline-offset: -1px; border-color: transparent; }
+.rt-field.readonly .ProseMirror { background: var(--color-panel); color: var(--color-ink-soft); }
+.rt-field .ProseMirror p { margin: 0; }
+.rt-field .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--color-ink-faint); float: left; height: 0; pointer-events: none; font-family: var(--font-sans); font-size: 14px; }
