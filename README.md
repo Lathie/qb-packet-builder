@@ -59,13 +59,14 @@ Everyone can change their own password from the account menu.
 Everything below is free-tier.
 
 1. **Supabase:** create a project, then:
-   - `npx supabase link --project-ref <ref>` and `npx supabase db push` to create the tables.
+   - `npx supabase link --project-ref <ref>`, then `npx supabase db push --remote` to create the tables. **Include `--remote`:** this CLI targets the local stack by default, so a plain `db push` silently updates your local database instead.
+   - Check with `npx supabase migration list --remote`: every migration should have a **remote** timestamp.
    - In Authentication → Sign In / Providers, turn **off** "Allow new users to sign up", and under Email turn **off** "Confirm email". The app never sends email.
 2. **Vercel:** import the repository and set these environment variables:
    - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, from the Supabase API settings.
    - `SUPABASE_SERVICE_ROLE_KEY`. This is server only. Never prefix it with `NEXT_PUBLIC_`.
    - `CRON_SECRET`, a long random string. Vercel sends it to the cron route automatically.
-3. **First admin:** point `.env.local` at the production project, then run `npm run users -- add-user <you> "<Name>"` and `npm run users -- make-admin <you>`. After that, use the in-app admin panel.
+3. **First admin:** put the production URL and secret key in a git-ignored `.env.prod.local` (`NEXT_PUBLIC_SUPABASE_URL=…` and `SUPABASE_SERVICE_ROLE_KEY=…`), then run `npx tsx --env-file=.env.prod.local scripts/users.ts add-user <you> "<Name>"` and `… make-admin <you>`. (`npm run users` always reads `.env.local`, which points at your local database.) After that, use the in-app admin panel.
 4. **Keep-alive:** `vercel.json` schedules a daily call to `/api/keepalive`, so the free Supabase project never pauses for inactivity.
 
 ## Fonts
