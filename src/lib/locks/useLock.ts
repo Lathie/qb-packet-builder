@@ -20,7 +20,14 @@ export type UseLock = {
  * The database is the authority (RLS refuses writes without a fresh lock); this hook keeps the lock alive
  * while you work and lets it go when you leave or stop typing for 10 minutes.
  */
-export function useLock(key: string | null, packetId: string, opts: { beforeRelease?: () => Promise<boolean | void> } = {}): UseLock {
+export type UseLockOptions = {
+  /** Save pending work before letting go; false keeps the lock. */
+  beforeRelease?: () => Promise<boolean | void>;
+  /** Runs once the database grants the lock, before it reports 'held' (e.g. re-read the latest copy). */
+  afterAcquire?: () => Promise<void>;
+};
+
+export function useLock(key: string | null, packetId: string, opts: UseLockOptions = {}): UseLock {
   const [status, setStatus] = useState<LockStatus>('idle');
   const [holderId, setHolderId] = useState<string | null>(null);
   const statusRef = useRef<LockStatus>('idle');
@@ -33,6 +40,8 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
   const generation = useRef(0);
   const beforeRelease = useRef(opts.beforeRelease);
   useEffect(() => { beforeRelease.current = opts.beforeRelease; }, [opts.beforeRelease]);
+  const afterAcquire = useRef(opts.afterAcquire);
+  useEffect(() => { afterAcquire.current = opts.afterAcquire; }, [opts.afterAcquire]);
 
   const set = useCallback((s: LockStatus) => {
     statusRef.current = s;
@@ -54,7 +63,7 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
   /** Unmount / key change: save if possible, and let go unless unsaved work is still being retried. */
   const releaseKey = useCallback(async (k: string) => {
     stopTimers();
-    if (!(await saveFirst())) return; // the lock goes stale in 60 s; the retry saves meanwhile
+    if (!(await saveFirst())) return; // the lock goes stale in 90 s; the retry saves meanwhile
     await supabaseBrowser().rpc('release_lock', { p_key: k });
   }, [saveFirst, stopTimers]);
 
@@ -67,6 +76,8 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
   const release = useCallback(async () => {
     const k = keyRef.current;
     if (!k || statusRef.current !== 'held') {
+      // Still waiting on acquire: make that acquire hand the lock back when it lands.
+      if (statusRef.current === 'acquiring') generation.current += 1;
       set('idle');
       setHolderId(null);
       stopTimers();
@@ -97,13 +108,18 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
     const sb = supabaseBrowser();
     const [{ data, error }, me] = await Promise.all([sb.rpc('acquire_lock', { p_key: k, p_packet: packetId }), myUserId()]);
     if (generation.current !== gen) {
-      // Unmounted or switched keys while waiting: give back a lock we just got.
+      // Unmounted, switched keys or released while waiting: give back a lock we just got.
       if (!error && data === me) await sb.rpc('release_lock', { p_key: k });
       return false;
     }
     if (error) { set('idle'); return false; }
     setHolderId(data as string);
     if (data !== me) { set('denied'); return false; }
+    try { await afterAcquire.current?.(); } catch { /* keep going with the copy we have */ }
+    if (generation.current !== gen) {
+      await sb.rpc('release_lock', { p_key: k });
+      return false;
+    }
     set('held');
     stopTimers();
     const rememberToken = async () => { token.current = (await sb.auth.getSession()).data.session?.access_token ?? null; };
@@ -139,6 +155,21 @@ export function useLock(key: string | null, packetId: string, opts: { beforeRele
     setStatus('idle');
     setHolderId(null);
   }, [key]);
+
+  // Background tabs get their timers throttled; heartbeat as soon as the tab is visible again.
+  useEffect(() => {
+    const onVisible = async () => {
+      const k = keyRef.current;
+      if (document.visibilityState !== 'visible' || !k || statusRef.current !== 'held') return;
+      const { data: ok, error } = await supabaseBrowser().rpc('heartbeat_lock', { p_key: k });
+      if (!error && ok === false && keyRef.current === k && statusRef.current === 'held') {
+        stopTimers();
+        set('lost');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [set, stopTimers]);
 
   // Closing the tab: best-effort release that survives page unload.
   useEffect(() => {

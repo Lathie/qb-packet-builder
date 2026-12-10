@@ -1,6 +1,6 @@
 import type { LockRow } from '@/lib/data/usePacket';
 
-export const STALE_MS = 60_000;
+export const STALE_MS = 90_000; // matches the database's 90-second window
 export const HEARTBEAT_MS = 20_000;
 export const IDLE_MS = 600_000;
 

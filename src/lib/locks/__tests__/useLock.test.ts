@@ -145,3 +145,40 @@ test('idle release is postponed when saving first fails', async () => {
   expect(calls('release_lock')).toHaveLength(0);
   expect(hook.result.current.status).toBe('held');
 });
+
+test('release while acquire is in flight hands back the late lock and never heartbeats', async () => {
+  let resolveAcquire!: (v: { data: string; error: null }) => void;
+  rpc.mockImplementation((name: string) => {
+    if (name === 'acquire_lock') return new Promise((r) => { resolveAcquire = r; });
+    return Promise.resolve({ data: true, error: null });
+  });
+  const hook = renderHook(() => useLock('item:1', 'p1'));
+  let acquired: Promise<boolean>;
+  act(() => { acquired = hook.result.current.acquire(); });
+  await act(async () => { await hook.result.current.release(); });
+  await act(async () => { resolveAcquire({ data: 'me', error: null }); await acquired; });
+  expect(await acquired!).toBe(false);
+  expect(hook.result.current.status).toBe('idle');
+  expect(calls('release_lock')).toHaveLength(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(700_000); });
+  expect(calls('heartbeat_lock')).toHaveLength(0);
+});
+
+test('afterAcquire runs before the lock reports held', async () => {
+  let finish!: () => void;
+  const afterAcquire = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+  const hook = renderHook(() => useLock('item:1', 'p1', { afterAcquire }));
+  let acquired: Promise<boolean>;
+  act(() => { acquired = hook.result.current.acquire(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(afterAcquire).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.status).toBe('acquiring');
+  await act(async () => { finish(); await acquired; });
+  expect(hook.result.current.status).toBe('held');
+});
+
+test('heartbeats at once when the tab becomes visible again', async () => {
+  await acquired();
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+  expect(calls('heartbeat_lock')).toHaveLength(1);
+});

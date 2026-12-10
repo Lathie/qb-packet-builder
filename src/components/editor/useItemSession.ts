@@ -36,7 +36,16 @@ export function useItemSession<C>(item: PacketItem & { content: C }): ItemSessio
   const flushRef = useRef<() => Promise<FlushResult>>(async () => 'none');
 
   // Release only once the latest edit is saved ('denied' means the lock is gone anyway).
-  const lock = useLock(itemKey(item.id), item.packetId, { beforeRelease: async () => (await flushRef.current()) !== 'error' });
+  // On taking the lock, start from the latest saved copy: realtime may still be catching up after a reconnect.
+  const lock = useLock(itemKey(item.id), item.packetId, {
+    beforeRelease: async () => (await flushRef.current()) !== 'error',
+    afterAcquire: async () => {
+      const { data } = await supabaseBrowser().from('packet_items').select('content').eq('id', item.id).maybeSingle();
+      if (!data) return;
+      draftRef.current = data.content as C;
+      setDraft(data.content as C);
+    },
+  });
   const holding = lock.status === 'held';
 
   const autosave = useAutosave(edit, (e) => (e ? saveContent(item.id, e.content) : Promise.resolve('ok' as const)));

@@ -21,7 +21,7 @@ export function NoteEditor({ item, otherHolderName, onDraft, onDeleted }: Props)
       title="Note" lock={s.lock} lockLost={s.lockLost} saveState={s.saveState} otherHolderName={otherHolderName}
       onStart={() => { void s.activate(); }} onDone={() => { void s.done(); }} deleteNoun="note"
       onDelete={async () => {
-        const err = await deleteItem(item.id, s.activate);
+        const err = await deleteItem(item.id, s);
         if (!err) onDeleted();
         return err;
       }}

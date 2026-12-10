@@ -6,7 +6,7 @@ A self hosted web app for writing quiz bowl packets with friends. Whitelisted wr
 
 - Clues carry a difficulty number: **0 is hardest**, and the export prints them in ascending order. Drag clues or renumber them to reorder.
 - Type `(*)` where power ends. Everything before it prints bold.
-- A question you're editing is locked for everyone else, who see a red buzzer light with your name. Locks free themselves after 10 minutes without typing, or about a minute after a tab closes.
+- A question you're editing is locked for everyone else, who see a red buzzer light with your name. Locks free themselves after 10 minutes without typing, or within about 90 seconds if a tab closes or loses its connection.
 - Changes save automatically and appear live for everyone.
 
 Design: `docs/superpowers/specs/2026-12-10-qb-packet-builder-design.md`. Plan: `docs/superpowers/plans/2026-12-10-qb-packet-builder.md`.

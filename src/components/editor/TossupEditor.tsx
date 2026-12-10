@@ -36,7 +36,7 @@ export function TossupEditor({ item, number, otherHolderName, onDraft, onDeleted
       title={`Tossup ${number}`} lock={s.lock} lockLost={s.lockLost} saveState={s.saveState} otherHolderName={otherHolderName}
       onStart={() => { void s.activate(); }} onDone={() => { void s.done(); }} deleteNoun="tossup"
       onDelete={async () => {
-        const err = await deleteItem(item.id, s.activate);
+        const err = await deleteItem(item.id, s);
         if (!err) onDeleted();
         return err;
       }}

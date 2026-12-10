@@ -55,7 +55,7 @@ export function BonusEditor({ item, number, otherHolderName, onDraft, onDeleted,
       title={`Bonus ${number}`} lock={s.lock} lockLost={s.lockLost} saveState={s.saveState} otherHolderName={otherHolderName}
       onStart={() => { void s.activate(); }} onDone={() => { void s.done(); }} deleteNoun="bonus"
       onDelete={async () => {
-        const err = await deleteItem(item.id, s.activate);
+        const err = await deleteItem(item.id, s);
         if (!err) onDeleted();
         return err;
       }}

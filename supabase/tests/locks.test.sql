@@ -63,7 +63,7 @@ select throws_ok($$select public.delete_packet('10000000-0000-0000-0000-00000000
 
 -- make alice's lock stale (as superuser), then bob takes it
 reset role;
-update public.locks set heartbeat_at = now() - interval '61 seconds' where lock_key = 'item:20000000-0000-0000-0000-000000000001';
+update public.locks set heartbeat_at = now() - interval '91 seconds' where lock_key = 'item:20000000-0000-0000-0000-000000000001';
 set local role authenticated;
 
 select is(public.acquire_lock('item:20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001'),

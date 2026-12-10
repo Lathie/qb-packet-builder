@@ -10,8 +10,8 @@ select table_privs_are('public', 'locks',        'service_role', array['SELECT',
 select table_privs_are('public', 'comments',     'service_role', array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']);
 
 select table_privs_are('public', 'profiles',     'authenticated', array['SELECT']);
-select table_privs_are('public', 'packets',      'authenticated', array['SELECT','INSERT','UPDATE']);
-select table_privs_are('public', 'packet_items', 'authenticated', array['SELECT','UPDATE','DELETE']);
+select table_privs_are('public', 'packets',      'authenticated', array['SELECT']);
+select table_privs_are('public', 'packet_items', 'authenticated', array['SELECT','DELETE']);
 select table_privs_are('public', 'locks',        'authenticated', array['SELECT']);
 select table_privs_are('public', 'comments',     'authenticated', array['SELECT','INSERT','DELETE']);
 select column_privs_are('public', 'comments', 'body', 'authenticated', array['SELECT','INSERT','UPDATE']);
