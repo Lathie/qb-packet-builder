@@ -37,10 +37,11 @@ export type ItemListProps = {
   /** Take the packet lock before a drag; false cancels it. */
   onDragStart(): Promise<boolean>;
   onMove(activeId: string, overId: string | null): void;
+  onDragCancel(): void;
 };
 
 export function ItemList(props: ItemListProps) {
-  const { packet, items, locks, profiles, meId, now, selectedId, onSelect, onAdd, onExport, onDragStart, onMove } = props;
+  const { packet, items, locks, profiles, meId, now, selectedId, onSelect, onAdd, onExport, onDragStart, onMove, onDragCancel } = props;
   const nums = itemNumbers(items);
   const ordered = orderedItems(items);
   const nameOf = (userId: string) => profiles.get(userId)?.displayName ?? 'Someone';
@@ -111,7 +112,7 @@ export function ItemList(props: ItemListProps) {
         </button>
       </div>
       <div className="flex-1 overflow-y-auto">
-        <DndContext sensors={sensors} collisionDetection={collision} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={() => setDragging(null)}>
+        <DndContext sensors={sensors} collisionDetection={collision} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={() => { const was = dragging; setDragging(null); if (was) onDragCancel(); }}>
           {section('tossups', 'Tossups')}
           {section('bonuses', 'Bonuses')}
           <DragOverlay>

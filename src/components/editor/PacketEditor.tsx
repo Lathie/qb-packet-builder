@@ -44,7 +44,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
   }
 
   async function onDragStart(): Promise<boolean> {
-    keepPacketLock.current = lockHolder(data.locks, packetKey(packetId), Date.now()) === me.id;
+    keepPacketLock.current = selectedId === 'header' && lockHolder(data.locks, packetKey(packetId), Date.now()) === me.id;
     if (keepPacketLock.current) return true;
     const ok = await packetLock.acquire();
     if (!ok) setError('Someone else is rearranging this packet right now.');
@@ -89,6 +89,7 @@ export function PacketEditor({ packetId, me }: { packetId: string; me: MeLite })
         packet={data.packet} items={data.items} locks={data.locks} profiles={data.profiles}
         meId={me.id} now={now} selectedId={selectedId} onSelect={setSelectedId} onAdd={onAdd} onExport={() => {}}
         onDragStart={onDragStart} onMove={onMove}
+        onDragCancel={() => { if (!keepPacketLock.current) void packetLock.release(); }}
       />
       <section aria-label="Editor" className="min-h-0 overflow-y-auto p-5">
         {error && <p role="alert" className="text-buzz mb-3">{error}</p>}
